@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#111111" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="스튜디오" />
+    <meta name="description" content="사진을 이 기기에서만 보정해요. 원본은 바꾸지 않아요." />
+    <title>보정 스튜디오</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <div>
+          <h1>보정 스튜디오</h1>
+          <p class="sub">이 기기에서만 살펴보고 보정해요</p>
+        </div>
+        <a class="back" href="../">기본 앱</a>
+      </header>
+      <div class="pick-row">
+        <label class="file-btn" for="file">사진 고르기</label>
+        <input id="file" type="file" accept="image/*" />
+      </div>
+      <p id="status" class="hint">사진 보관함이나 카메라에서 고르면 미리보기가 나와요.</p>
+      <div id="stage" class="stage" hidden>
+        <canvas id="view"></canvas>
+        <canvas id="orig"></canvas>
+        <div id="handle" class="handle" hidden></div>
+      </div>
+      <p id="holdhint" class="hint" hidden>누르고 있으면 보정 전을 보여 줘요.</p>
+      <div id="chips" class="chips" role="radiogroup" aria-label="룩" hidden></div>
+      <div id="tools" class="tools" hidden>
+        <label class="strength">강도 <output id="strength-out">100</output>%
+          <input id="strength" type="range" min="0" max="100" value="100" />
+        </label>
+        <button type="button" id="split" class="btn" aria-pressed="false">나누어 보기</button>
+      </div>
+      <details id="details" class="panel" hidden>
+        <summary>세부 조정</summary>
+        <div id="sliders"></div>
+        <button type="button" id="reset" class="btn">초기화</button>
+      </details>
+      <section id="recipe-box" class="panel" hidden>
+        <h2>사진 앱에 넣을 값</h2>
+        <p id="recipe" class="recipe">조정 없음</p>
+        <button type="button" id="copy" class="btn">값 복사</button>
+      </section>
+      <div id="save-row" class="save-row" hidden>
+        <button type="button" id="save" class="btn primary">저장</button>
+        <p class="hint">원본 파일은 바꾸지 않아요. 보정 결과는 새 JPEG로 저장해요.</p>
+      </div>
+      <p id="message" class="msg" role="status"></p>
+    </main>
+    <script src="./presets.js"></script>
+    <script src="./engine.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
