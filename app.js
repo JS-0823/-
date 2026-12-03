@@ -15,7 +15,7 @@ const RECIPES = [
 ];
 
 const OUR_CHIPS = ["필름","시네마틱","몽환적","청량","따뜻한 감성","흑백","레트로","무디한","파스텔","노을 강조"];
-const MORE_CHIPS = ["필름 쿨톤","필름 웜톤","코닥 느낌","일본 감성","뉴욕 도시","아날로그 흑백","하이키","로우키","파랑 하늘 강조","블루아워","골든아워","야경 네온","음식 맛있게","드론 항공 선명하게","바다 청량","인물 뽀사시"];
+const MORE_CHIPS = ["필름 쿨톤","필름 웜톤","코닥 느낌","일본 감성","뉴욕 도시","아날로그 흑백","하이키","로우키","파랑 하늘 강조","블루아워","골든아워","야경 네온","음식 맛있게","드론 항공 선명하게","바다 청량","인물 뽀사시","애니 작화"];
 
 const OUR_PRESETS = [
   { id: "필름", title: "필름", credit: "추천 보정값", kind: "preset", values: { 휘도: 10, 하이라이트: -20, 그림자: 25, 대비: -25, 밝기: 5, 블랙포인트: 15, 채도: -15, 생동감: 10, 따뜻함: 12, 색조: 8 } },
@@ -44,35 +44,7 @@ const OUR_PRESETS = [
   { id: "드론 항공 선명하게", title: "드론 항공 선명하게", credit: "추천 보정값", kind: "preset", values: { 노출: -5, 하이라이트: -25, 그림자: 20, 대비: 15, 밝기: 5, 생동감: 15, 따뜻함: -8, 선명도: 20, 명료도: 25 } },
   { id: "바다 청량", title: "바다 청량", credit: "추천 보정값", kind: "preset", values: { 하이라이트: -18, 그림자: 30, 대비: -8, 밝기: 20, 블랙포인트: -5, 생동감: 22, 따뜻함: -35, 색조: -70, 명료도: 8 } },
   { id: "인물 뽀사시", title: "인물 뽀사시", credit: "추천 보정값", kind: "preset", values: { 하이라이트: -8, 그림자: 35, 대비: -30, 밝기: 15, 블랙포인트: 22, 채도: -5, 생동감: 15, 따뜻함: 12, 색조: 8, 선명도: -20, 명료도: -20 } },
-];
-
-const MOOD_KEYS = [
-  { id: "필름", keys: ["필름느낌","필름","필카","후지"] },
-  { id: "시네마틱", keys: ["시네마틱","시네마","영화처럼","영화"] },
-  { id: "몽환적", keys: ["몽환적","몽환","뽀샤시","환상","꿈결"] },
-  { id: "청량", keys: ["청량한","청량","시원한","시원","쿨톤"] },
-  { id: "따뜻한 감성", keys: ["따뜻한 감성","따뜻함","따뜻한","웜톤","포근","온기"] },
-  { id: "흑백", keys: ["흑백사진","흑백","모노크롬","모노","블랙앤화이트"] },
-  { id: "레트로", keys: ["레트로","빈티지","복고","세피아","옛날"] },
-  { id: "무디한", keys: ["무디한","무디","무드","멜랑콜리","다크한","다크"] },
-  { id: "파스텔", keys: ["파스텔","연한","라이트톤"] },
-  { id: "노을 강조", keys: ["노을 강조","노을빛","노을","석양","일몰","선셋"] },
-  { id: "필름 쿨톤", keys: ["필름 쿨톤","필름쿨톤","쿨톤필름"] },
-  { id: "필름 웜톤", keys: ["필름 웜톤","필름웜톤","웜톤필름"] },
-  { id: "코닥 느낌", keys: ["코닥 느낌","코닥느낌","코닥","포르트라"] },
-  { id: "일본 감성", keys: ["일본 감성","일본감성","재팬감성"] },
-  { id: "뉴욕 도시", keys: ["뉴욕 도시","뉴욕도시","뉴욕"] },
-  { id: "아날로그 흑백", keys: ["아날로그 흑백","아날로그흑백","필름흑백"] },
-  { id: "하이키", keys: ["하이키톤","하이키"] },
-  { id: "로우키", keys: ["로우키톤","로우키"] },
-  { id: "파랑 하늘 강조", keys: ["파랑 하늘 강조","파란하늘","푸른하늘","하늘강조"] },
-  { id: "블루아워", keys: ["블루아워"] },
-  { id: "골든아워", keys: ["골든아워","골든아워톤"] },
-  { id: "야경 네온", keys: ["야경 네온","야경네온","네온"] },
-  { id: "음식 맛있게", keys: ["음식 맛있게","음식사진","먹스타"] },
-  { id: "드론 항공 선명하게", keys: ["드론 항공 선명하게","드론항공","항공샷","드론"] },
-  { id: "바다 청량", keys: ["바다 청량","바다청량","바다"] },
-  { id: "인물 뽀사시", keys: ["인물 뽀사시","인물뽀사시","뽀사시"] },
+  { id: "애니 작화", title: "애니 작화", credit: "추천 보정값", kind: "preset", values: { 노출: 12, 휘도: 18, 하이라이트: -48, 그림자: 55, 대비: -34, 밝기: 30, 블랙포인트: 8, 채도: 10, 생동감: 45, 따뜻함: -26, 색조: -40, 선명도: 20, 명료도: 18 }, filter: "선명하게" },
 ];
 
 function fmt(n) { return n > 0 ? "+" + n : String(n); }
@@ -364,50 +336,6 @@ function deozToLook(recipe) {
   return { id: recipe.id, title: recipe.title, credit: recipe.credit === "더찌" ? "더찌" : "추천 보정값", values: Object.assign({}, recipe.values), filter: recipe.filter, kind: "deoz" };
 }
 
-function matchOurMoods(query) {
-  const q = query.trim().toLowerCase().replace(/\s+/g, "");
-  if (!q) return [];
-  const hits = [];
-  for (const row of MOOD_KEYS) {
-    for (const key of row.keys) {
-      const k = key.toLowerCase().replace(/\s+/g, "");
-      const at = q.indexOf(k);
-      if (at >= 0) hits.push({ id: row.id, len: k.length, at });
-    }
-  }
-  hits.sort((a, b) => b.len - a.len || a.at - b.at);
-  const ids = [];
-  for (const hit of hits) if (!ids.includes(hit.id)) ids.push(hit.id);
-  return ids;
-}
-
-function buildFreeLook(query) {
-  const q = query.replace(/\s+/g, "");
-  const values = { 그림자: 20, 대비: -15, 생동감: 15, 따뜻함: 8 };
-  if (/따뜻|웜|골든|온기|포근/.test(q)) { values["따뜻함"] = 40; values["색조"] = 15; values["생동감"] = 25; }
-  if (/차갑|쿨|파란|블루|시원|차가운/.test(q)) { values["따뜻함"] = -35; values["색조"] = -40; }
-  if (/어둡|다크|밤|무드/.test(q)) { values["노출"] = -15; values["밝기"] = -10; values["비네트"] = 20; }
-  if (/밝|화사|맑/.test(q)) { values["밝기"] = 20; values["휘도"] = 15; }
-  if (/소프트|몽환|뽀샤|흐릿|부드러운/.test(q)) { values["대비"] = -35; values["블랙포인트"] = 20; values["선명도"] = -12; }
-  if (/선명|또렷|대비/.test(q)) { values["대비"] = 15; values["명료도"] = 15; }
-  return { id: "free:" + query, title: query.trim() || "감성", credit: "추천 보정값", kind: "preset", values };
-}
-
-function lookFromMoodText(query) {
-  const text = query.trim();
-  if (!text) return null;
-  const matches = matchOurMoods(text);
-  const first = matches[0];
-  if (first) {
-    const preset = presetById(first);
-    if (preset) {
-      if (text !== first) return Object.assign({}, preset, { title: text, values: Object.assign({}, preset.values) });
-      return preset;
-    }
-  }
-  return buildFreeLook(text);
-}
-
 function scorePreset(id, s) {
   const night = s.isNight ? 1 : 0, day = 1 - night;
   const cool = unit(-s.temp, 0, 0.2), warm = unit(s.temp, 0, 0.2);
@@ -442,6 +370,7 @@ function scorePreset(id, s) {
   if (id === "드론 항공 선명하게") return 8 + day * 14 + unit(s.range, 0.25, 0.6) * 12 - night * 30;
   if (id === "바다 청량") return 8 + cool * 20 + cyan * 28 + day * 12 + bright * 8 - night * 40 - warm * 18;
   if (id === "인물 뽀사시") return 8 + day * 12 + soft * 16 + (s.mean > 0.4 ? 8 : 0) - night * 22;
+  if (id === "애니 작화") return 8 + day * 14 + blue * 20 + cyan * 14 + bright * 10 + (s.top > s.bottom ? 8 : 0) - night * 34;
   return 0;
 }
 
@@ -473,6 +402,7 @@ function reasonForPreset(id, s) {
     "드론 항공 선명하게": "명료도와 선명도로 항공 샷을 또렷하게 한 값이에요.",
     "바다 청량": "바다처럼 차갑고 맑게 당긴 값이에요.",
     "인물 뽀사시": "선명도를 낮춰 인물을 부드럽게 한 값이에요.",
+    "애니 작화": "밝고 부드러운 대비에 푸른 하늘을 살려, 작화처럼 맑게 맞춘 값이에요.",
   };
   return table[id] || "입력한 분위기에 맞춰 값을 만들었어요.";
 }
@@ -513,27 +443,16 @@ function resolveLook(moodText, stats, saved) {
     if (!found) return null;
     return { look: { id: "saved:" + found.id, title: found.name, credit: "내 레시피", values: Object.assign({}, found.values), filter: found.filter, kind: "saved" }, reason: "저장해 둔 레시피예요.", alternates: [] };
   }
-  if (text) {
-    const matched = matchOurMoods(text);
-    let base = lookFromMoodText(text);
-    if (stats && matched.length > 1) {
-      let best = matched[0], bestScore = -999;
-      for (const id of matched) {
-        const sc = scorePreset(id, stats);
-        if (sc > bestScore) { best = id; bestScore = sc; }
-      }
-      const preset = presetById(best);
-      if (preset) base = Object.assign({}, preset, { title: text === best ? preset.title : text, values: Object.assign({}, preset.values) });
-    }
-    if (!base) return null;
-    const reason = base.id.indexOf("free:") === 0 ? "입력한 분위기에 맞춰 값을 만들었어요." : reasonForPreset(base.id, stats);
+  const preset = presetById(text);
+  if (preset) {
+    const reason = reasonForPreset(preset.id, stats);
     const alternates = [];
     if (stats) {
       const auto = autoPick(stats);
-      if (auto.look.id !== base.id) alternates.push(auto);
-      alternates.push.apply(alternates, auto.alternates.filter((row) => row.look.id !== base.id).slice(0, 2 - alternates.length));
+      if (auto.look.id !== preset.id) alternates.push(auto);
+      alternates.push.apply(alternates, auto.alternates.filter((row) => row.look.id !== preset.id).slice(0, 2 - alternates.length));
     }
-    return { look: base, reason, alternates: alternates.slice(0, 2) };
+    return { look: preset, reason, alternates: alternates.slice(0, 2) };
   }
   if (stats) return autoPick(stats);
   return null;
@@ -571,7 +490,7 @@ function scaleLook(look, factor, suffix) {
 }
 function isMonoLook(look) { return Boolean((look.filter && look.filter.indexOf("모노") >= 0) || lookBaseId(look.id).indexOf("흑백") >= 0); }
 
-const VIBE = {"필름":"바랜 듯한 결","시네마틱":"영화 같은 대비","몽환적":"부드러운 몽환","청량":"차갑고 맑게","따뜻한 감성":"포근한 온기","흑백":"단정한 흑백","레트로":"바랜 복고","무디한":"낮춘 무드","파스텔":"연한 파스텔","노을 강조":"노을을 살린","필름 쿨톤":"차가운 필름","필름 웜톤":"따뜻한 필름","코닥 느낌":"코닥 같은 결","일본 감성":"서늘한 감성","뉴욕 도시":"또렷한 도시","아날로그 흑백":"깊은 흑백","하이키":"밝고 화사하게","로우키":"어둡고 깊게","파랑 하늘 강조":"푸른 하늘","블루아워":"해 진 뒤 푸른빛","골든아워":"황금빛 햇살","야경 네온":"네온이 살아나게","음식 맛있게":"맛있어 보이게","드론 항공 선명하게":"또렷한 항공","바다 청량":"맑은 바다빛","인물 뽀사시":"부드러운 인물","역광":"역광을 살려","야경":"밤 불빛을 살려","애니 느낌":"애니처럼 맑게","따뜻한 연말":"연말의 온기","겨울 인물":"차가운 인물","여름 청량":"여름처럼 맑게","별 사진":"밤하늘을 또렷하게"};
+const VIBE = {"필름":"바랜 듯한 결","시네마틱":"영화 같은 대비","몽환적":"부드러운 몽환","청량":"차갑고 맑게","따뜻한 감성":"포근한 온기","흑백":"단정한 흑백","레트로":"바랜 복고","무디한":"낮춘 무드","파스텔":"연한 파스텔","노을 강조":"노을을 살린","필름 쿨톤":"차가운 필름","필름 웜톤":"따뜻한 필름","코닥 느낌":"코닥 같은 결","일본 감성":"서늘한 감성","뉴욕 도시":"또렷한 도시","아날로그 흑백":"깊은 흑백","하이키":"밝고 화사하게","로우키":"어둡고 깊게","파랑 하늘 강조":"푸른 하늘","블루아워":"해 진 뒤 푸른빛","골든아워":"황금빛 햇살","야경 네온":"네온이 살아나게","음식 맛있게":"맛있어 보이게","드론 항공 선명하게":"또렷한 항공","바다 청량":"맑은 바다빛","인물 뽀사시":"부드러운 인물","애니 작화":"맑고 선명한 작화","역광":"역광을 살려","야경":"밤 불빛을 살려","애니 느낌":"애니처럼 맑게","따뜻한 연말":"연말의 온기","겨울 인물":"차가운 인물","여름 청량":"여름처럼 맑게","별 사진":"밤하늘을 또렷하게"};
 function vibeLine(look) {
   if (look.id.slice(-6) === "__soft") return "조금 약하게";
   if (look.id.slice(-8) === "__strong") return "조금 더 진하게";
@@ -738,7 +657,6 @@ function esc(s) {
 const state = {
   moodText: "",
   selectedChip: "",
-  draft: "",
   browserMood: "역광",
   recDone: {},
   busy: false,
@@ -814,7 +732,6 @@ function clearPhoto() {
 function applyMood(text, chipId) {
   state.moodText = text;
   state.selectedChip = chipId;
-  state.draft = text.indexOf("saved:") === 0 ? "" : text;
   state.recDone = {};
   state.finished = false;
   state.saveNote = "";
@@ -880,7 +797,8 @@ function finishRecommended() {
 function saveCurrent() {
   const d = derived();
   if (!d.look) return;
-  const name = uniqueSavedName(state.draft.trim() && state.draft.indexOf("saved:") !== 0 ? state.draft.trim() : d.look.title, state.saved);
+  const named = state.moodText && state.moodText.indexOf("saved:") !== 0 ? state.moodText : d.look.title;
+  const name = uniqueSavedName(named, state.saved);
   const row = { id: String(Date.now()), name, values: Object.assign({}, d.appliedValues), filter: d.look.filter };
   state.saved = [row].concat(state.saved).slice(0, 12);
   writeSaved(state.saved);
@@ -933,10 +851,6 @@ function render() {
   }
   html += "</div>";
 
-  html += '<div class="row" style="align-items:flex-end;margin-top:8px">';
-  html += '<div class="field"><label for="mood">분위기</label><input id="mood" type="text" value="' + esc(state.draft) + '" placeholder="예: 필름, 노을, 무디한" autocomplete="off" /></div>';
-  html += '<button type="button" class="btn" data-act="apply">적용</button>';
-  html += "</div>";
   html += '<div style="margin-top:8px">' + renderChips(d.chipItems, state.selectedChip) + "</div>";
   html += "</section>";
 
@@ -1032,13 +946,6 @@ function render() {
   document.getElementById("bar").innerHTML = bar;
 
   bindPreview();
-  const mood = document.getElementById("mood");
-  if (mood) {
-    mood.addEventListener("input", function (e) { state.draft = e.target.value; });
-    mood.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); applyMood(state.draft.trim(), (matchOurMoods(state.draft)[0] || "")); }
-    });
-  }
   const det = document.getElementById("details");
   if (det) det.addEventListener("toggle", function () { state.detailsOpen = det.open; });
   const sel = document.getElementById("detail");
@@ -1093,7 +1000,6 @@ document.addEventListener("click", function (e) {
   const act = t.getAttribute("data-act");
   if (act === "upload") document.getElementById("file").click();
   else if (act === "clear") clearPhoto();
-  else if (act === "apply") applyMood(state.draft.trim(), matchOurMoods(state.draft)[0] || "");
   else if (act === "chip") {
     const id = t.getAttribute("data-id");
     if (id === "__more__") { state.showMore = !state.showMore; render(); return; }
