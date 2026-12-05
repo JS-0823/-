@@ -249,14 +249,16 @@ async function loadFile(file, version) {
     const currentDiag=state.diag;
     diagnosisEl.insertAdjacentHTML("afterbegin",'<span class="chip">기기 내 AI 분석 중…</span>');
     recognizeLocalScene(preview).then(scene=>{
-      if(state.preview!==preview||state.diag!==currentDiag)return;
+      if(version!==selectionVersion||state.preview!==preview||state.diag!==currentDiag)return;
       currentDiag.scene=scene.scene;
       currentDiag.scenes=scene.scenes;
       currentDiag.labels=diagnosisLabels(currentDiag);
       renderDiagnosis();renderCandidates();
-    }).catch(()=>{
-      if(state.preview!==preview||state.diag!==currentDiag)return;
+    }).catch((error)=>{
+      if(version!==selectionVersion||state.preview!==preview||state.diag!==currentDiag)return;
+      console.warn("Local scene analysis unavailable",error);
       renderDiagnosis();
+      const note=document.createElement("span");note.className="chip";note.textContent="기본 분석 적용";diagnosisEl.appendChild(note);
     });
     window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
