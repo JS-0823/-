@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v5-ai";
+const CACHE = "correction-recipe-v6-gpt";
 const ASSETS = [
   "./",
   "./index.html",
