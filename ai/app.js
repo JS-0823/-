@@ -1,0 +1,29 @@
+(()=>{"use strict";
+const $=id=>document.getElementById(id), endpoint="https://photo-style-ai.sinjisub99.workers.dev", key="photo-ai-session-v1";
+let token="", source="", result="", busy=false;
+try{token=localStorage.getItem(key)||"";}catch{}
+const msg=t=>$("ai-status").textContent=t;
+function authUI(){$("ai-password").hidden=!!token;$("ai-logout").hidden=!token;}
+function forget(){token="";try{localStorage.removeItem(key);}catch{}authUI();}
+authUI();$("ai-logout").onclick=forget;
+$("ai-file").onchange=()=>{if(source)URL.revokeObjectURL(source);source="";$("ai-original").hidden=true;$("ai-result").hidden=true;$("ai-save").hidden=true;result="";const f=$("ai-file").files[0];if(f){source=URL.createObjectURL(f);$("ai-original").src=source;$("ai-original").hidden=false;}};
+async function call(path,body,headers){const r=await fetch(endpoint+path,{method:"POST",body,headers,cache:"no-store"});const d=await r.json();if(!r.ok){if(r.status===401)forget();throw Error(d.error||"요청 실패");}return d;}
+$("ai-generate").onclick=async()=>{
+ if(busy)return;const f=$("ai-file").files[0];if(!f)return msg("사진을 선택하세요.");
+ busy=true;$("ai-generate").disabled=true;$("ai-file").disabled=true;$("ai-style").disabled=true;$("ai-save").hidden=true;
+ try{
+ if(!token){const password=$("ai-password").value;if(!password)throw Error("가족 비밀번호를 입력하세요.");const d=await call("/login",JSON.stringify({password}),{"Content-Type":"application/json"});token=d.token;try{localStorage.setItem(key,token);}catch{}$("ai-password").value="";authUI();}
+ msg("사진 준비 중...");
+ const im=new Image();im.src=source;await im.decode();
+ const scale=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.88));if(!blob)throw Error("사진 변환 실패");
+ const ratio=im.naturalWidth/im.naturalHeight,dim=n=>Math.max(256,Math.min(768,Math.round(n/16)*16));
+ const form=new FormData();form.append("image",blob,"photo.jpg");form.append("style",$("ai-style").value);form.append("width",String(dim(ratio>=1?768:768*ratio)));form.append("height",String(dim(ratio>=1?768/ratio:768)));
+ msg("AI 변환 중...");
+ const d=await call("/generate",form,{"Authorization":"Bearer "+token});
+ result="data:image/jpeg;base64,"+d.image;$("ai-result").src=result;$("ai-result").hidden=false;$("ai-save").hidden=false;msg("완료 · 오늘 남은 횟수 "+d.remaining);
+ }catch(e){msg(e.message);}finally{busy=false;$("ai-generate").disabled=false;$("ai-file").disabled=false;$("ai-style").disabled=false;}
+};
+$("ai-save").onclick=async()=>{if(!result)return;try{const blob=await (await fetch(result)).blob();const file=new File([blob],"ai-style.jpg",{type:"image/jpeg"});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return;}const a=document.createElement("a");a.href=result;a.download="ai-style.jpg";a.click();}catch(e){if(e.name!=="AbortError")msg("저장 실패: "+e.message);}};
+})();
