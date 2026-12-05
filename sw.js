@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v15-scene-styles";
+const CACHE = "correction-recipe-v16-travel";
 const ASSETS = [
   "./",
   "./index.html",
