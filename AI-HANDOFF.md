@@ -1,13 +1,31 @@
-# AI style integration — development draft
-Backup: backup/pre-ai-style. Development: feature/ai-style. Do not merge until tests pass.
-Existing studio and recipe logic untouched. New AI panel in index.html, navigation in boot.js, client ai/app.js, cache revision in sw.js.
-Worker draft cloudflare/worker.js; deploy separately to existing photo-style-ai Worker only after review. Existing AI and APP_PASSWORD bindings retained; create D1 database, run cloudflare/schema.sql and bind as QUOTA. Do not put password in GitHub. CORS allows https://js-0823.github.io (origin, not path).
-Six prompts: soft (original watercolor-like), classic, three, watercolor, pencil, oil. Model is the previously tested FLUX.2 Klein 4B; new dimensions and prompts not tested.
-Authentication: signed 30-day bearer token in localStorage; logout clears local token; password rotation invalidates tokens. Add login rate limiting before production; origin check is not authentication.
-Quota: atomic D1 reservation, 5 attempts per UTC day across family, failures count. This is a provisional count cap, NOT verified Cloudflare free usage protection. Confirm pricing, free plan and actual model usage before enabling; other account usage not counted. Consider separate quota and abuse controls. 
-Aspect: requested dimensions rounded to multiples of 16 and clamped to 256–768; extreme ratios not preserved. Verify model dimension constraints and actual output; exact aspect preservation not implemented. JPEG result assumed from prior test; verify MIME and iOS share/download. HEIC decoding depends on browser.
-Privacy: AI sends photo to Cloudflare; normal editing remains local. No image storage added by this code.
-Tests pending: syntax, browser navigation and existing editing/recipe, PWA cache upgrade, wrong password, session expiry/logout, quota concurrency, CORS, six styles, portrait/landscape, save on iOS, billing limits. No production deployment yet.
-
-## Latest revision
-Removed five-request cap at user's request. Provider Workers Free quota is the actual enforcement; verify account plan before production. D1 counts attempts, not neurons. Login throttled per IP to ten attempts per fixed 15-minute window using existing table; distributed attacks and D1 exhaustion remain possible. Output canvas preserves original aspect approximately to pixel rounding using contain fit (white margins possible). Redeploy updated Worker manually; no live tests or production merge yet.
+# 사진 보정 앱 개발 인수인계 (V18, 2026-12-06)
+## 작업 시작 지침
+- 운영 https://js-0823.github.io/-/ ; 저장소 JS-0823/- 의 최신 main을 반드시 다시 읽는다. 다른 AI와 동시 수정 금지.
+- V17 복구 기준 backup/v17-before-quality, 초기 AI 이전 backup/pre-ai-style. V18 캐시 correction-recipe-v18-quality. 변경 전 새 백업/개발 브랜치, 테스트 후 병합. 운영 앱과 기존 데이터 유지.
+- 이 문서는 과거 대화의 주요 결정과 현재 코드 상태를 정리한 것으로 전체 대화 원문은 아니다. 사용자 확인과 코드 검증, 미검증 사항을 구분한다.
+## 기존 앱과 사용자 요구
+- 다른 AI가 만든 검정/골드 PWA. 보정, 레시피, AI 변환 탭. 기존 주소/디자인/수동 보정/즐겨찾기 유지. 가족용 운영 우선.
+- index.html, boot.js, app.js, styles.css, studio/app.js, studio/engine.js, studio/presets.js, studio/diagnose.js, ai/app.js, sw.js. ai-preview.html은 과거 격리 시험 페이지이며 정식 앱이 아니다.
+## GPT 변환
+- 여섯 스타일: 지브리풍 감성/클래식, 3D 애니메이션, 수채화, 연필 스케치, 유화. 원본 인물/성별/구도 유지 목표. 기존 FLUX 4B/9B 품질 불만으로 GPT 전용 UI 선택. 서버의 이전 모델 경로는 남아 있음.
+- Worker cloudflare/worker.js, schema cloudflare/schema.sql. 기존 photo-style-ai Worker에 AI, QUOTA(D1), APP_PASSWORD, OPENAI_API_KEY 바인딩. 비밀값은 절대 저장소/문서에 넣지 않는다. 공개 저장소이므로 민감한 계정/결제 정보도 기록하지 않는다.
+- OpenAI images/edits, 현재 코드 모델 gpt-image-2.5-sunburst, high, JPEG, 1024 정사각 또는 1536x1024/1024x1536. 모델 변경 전 실제 지원 및 비용 확인. 원본 비율에 맞춰 contain 출력(여백 가능).
+- 가족 인증 30일 서명 토큰, IP별 15분 10회 로그인 제한. CORS는 인증 대체 불가. D1 gpt:trial:v1 누적 50회 원자적 제한, 실패도 차감. 달러 지출 한도 아님. 사용자가 서버 배포 및 GPT 변환 작동을 확인한 이력 있음. 실제 최신 서버 설정은 직접 재확인 필요.
+- 사용자 요구: 확인창에 유료/API 잔액 차감 문구 제외, 횟수 차감 및 제한 안내. 개인정보 안내에는 외부 처리 및 일시 보관 가능성 명시. 일반 보정/인식은 로컬.
+- 생성 기록 IndexedDB photo-ai-history/images, 성공 결과 자동 보관, 개별/전체 삭제, 이전 결과 보기/저장. YYMMDD · 스타일 표시; 이전 기록 스타일 미기록 가능. 기기/브라우저별이며 데이터 삭제 시 손실. 저장 버튼 왼쪽 저장(갤럭시용) 직접 다운로드, 오른쪽 저장(아이폰용) 시스템 공유. 네이티브 갤러리 직접 저장 보장 불가. 사용자 정상 작동 확인.
+- 가족용 API 비용 관리 설정은 별도 콘솔에서 확인. 공개 서비스에 개인 API 무제한 제공 금지. ChatGPT 구독 사용량을 외부 앱에서 직접 사용하는 공식 방식은 확인되지 않음. 공개 출시 별도 검토(개인 API 또는 ChatGPT 이동, 개인정보/상표/스토어 정책). 가족용 운영 변경 금지.
+## 로컬 사진 인식 및 보정
+- 기존 색상/밝기 규칙이 음식 사진을 노을/인물로 오인. V13부터 Transformers.js 3.5.2, Xenova/clip-vit-base-patch32, WASM q8, 브라우저 캐시. 모델 다운로드 필요; 사진 자체는 로컬 처리. GPT API 호출 금지.
+- V14 음식 전용, V15 10개 장면별 추천, V16 여행 추가 및 복합 분류, V17 첫 사진 선택 실패 개선(파일 초기화 지연, 이미지 디코딩 대체 경로, 선택 버전). 사용자가 첫 선택 오류 해결 확인.
+- V18 studio/diagnose.js: 11종(음식/인물/풍경/바다/노을/야경/건축물/동물/식물/실내/여행), 33개 전용 스타일, 기본 보정 + 추천 3개, 불확실 시 안전한 추천 3개. CLIP 장면 점수와 별도 인물 존재 이진 분류(0.82 기준), 최대 3개 태그. 실제 객체 검출 아님. 밝기/채도/역광/야간/인물 보호 조건 적용. studio/app.js에서 비동기 결과의 선택 버전 확인 및 실패 안내.
+- V18 코드 문법 및 12개 장면/기본 추천 케이스(4개 후보, 유한 수치, 서로 다른 값) 검사 통과. 실제 이미지 인식 및 렌더링 품질, 모바일 성능 미검증. V18을 완성본으로 간주하지 말 것.
+## Work 최우선 과제
+1. 최신 main 및 백업 확인, 코드 전수 검토. 특히 CLIP 점수는 보정된 확률이 아님. 이진 인물 분류 오탐, 음식+인물/여행+인물/야경+건축 등 복합 상황 검증. 필요시 경량 객체 검출 등 비교. 임계값은 실제 평가 결과로 조정.
+2. 대표 사진 테스트 세트(권한 있는 사진 또는 공개 라이선스 자료)로 분류별 정답/오탐/미분류 기록. 인물 없는 음식 사진, 작은 인물, 역광, 실내, 노을, 야경, 혼합 장면 포함. 개인 사진 외부 전송 금지.
+3. 실제 보정 렌더링 비교: 스타일별 차별화, 피부톤, 하이라이트/그림자, 과포화, 노이즈, 색온도. 엔진 파라미터 의미 및 범위 확인. 수치 차이만으로 품질 통과 판단 금지.
+4. 초기 로딩/캐시/메모리/분석 시간, 연속 선택 및 실패 복구 테스트. iOS Safari/PWA, Android Chrome/Samsung Internet, PC. 실제 기기 접근 불가 시 명시하고 브라우저 테스트와 구분.
+5. 기존 보정/레시피/즐겨찾기/AI 변환/기록/저장 회귀 테스트. 비용 발생하는 GPT 생성은 사용자 승인 없이 반복하지 않는다. Cloudflare 변경 불필요하면 건드리지 않는다.
+6. 테스트 결과, 실패, 한계, 변경 파일, 복구 방법을 문서에 갱신. 충분한 검증 후 운영 반영하고 실제 배포 확인. 완벽 또는 100% 정확도 보장 금지.
+## 운영 원칙
+- 비밀값 요청/출력 금지. 기존 데이터 삭제/재설치 금지. 기존 AI가 돌아오면 최신 main과 이 문서를 읽고 이어서 작업.
+- 사용자에게 결론 먼저, 확인된 사실과 추정 구분, 실제 수행하지 않은 작업 완료 주장 금지.
