@@ -24,7 +24,12 @@ const CARD_ORDER = ["노출", "휘도", "하이라이트", "그림자", "대비"
 
 const SCENE_STYLES = {"인물":[["인물","인물 피부"],["portraitSoft","부드러운 인물"],["portraitBright","화사한 인물"]],"풍경":[["청량","밝고 청량"],["landNatural","선명한 풍경"],["landSoft","감성 풍경"]],"바다":[["seaClear","청량한 바다"],["seaBlue","푸른 바다"],["seaSoft","부드러운 바다"]],"노을":[["노을","따뜻한 노을"],["sunSoft","은은한 노을"],["sunRich","깊은 노을"]],"야경":[["야경","야경"],["nightClear","선명한 야경"],["nightSoft","은은한 야경"]],"건축물":[["archClear","선명한 건축"],["archNeutral","깔끔한 건축"],["archMood","감성 건축"]],"동물":[["petClear","생생한 동물"],["petSoft","부드러운 동물"],["petWarm","따뜻한 동물"]],"식물":[["plantFresh","싱그러운 식물"],["plantClear","선명한 식물"],["plantSoft","은은한 식물"]],"실내":[["roomClear","깔끔한 실내"],["roomBright","밝은 실내"],["roomWarm","따뜻한 실내"]]};
 const SCENE_ADJUST = {"portraitSoft":[-8,-4,5,4,-6,-6,5],"portraitBright":[-4,2,8,0,-3,-3,10],"landNatural":[12,4,15,0,14,12,0],"landSoft":[-8,-5,8,5,2,-3,4],"seaClear":[8,3,18,-12,10,8,5],"seaBlue":[12,6,20,-18,8,8,0],"seaSoft":[-6,-3,10,-7,2,-2,6],"sunSoft":[-8,2,10,12,0,-4,3],"sunRich":[10,6,20,22,5,6,-3],"nightClear":[12,0,8,0,10,8,0],"nightSoft":[-5,-4,5,3,0,-4,3],"archClear":[14,0,5,0,16,14,0],"archNeutral":[6,-3,4,0,10,6,4],"archMood":[12,-8,5,8,8,8,-3],"petClear":[8,3,12,0,14,10,3],"petSoft":[-6,-3,6,3,2,-4,5],"petWarm":[4,2,10,10,8,4,3],"plantFresh":[6,4,20,-3,8,6,4],"plantClear":[12,5,15,0,14,10,0],"plantSoft":[-6,-4,8,4,2,-3,5],"roomClear":[5,-3,5,0,8,5,5],"roomBright":[-4,0,8,0,4,0,12],"roomWarm":[-3,0,8,12,3,0,6]};
+SCENE_STYLES["여행"]=[["travelMood","감성 여행"],["travelBright","밝은 여행"],["travelClear","선명한 여행"]];
+SCENE_ADJUST.travelMood=[-5,0,10,5,4,0,6];
+SCENE_ADJUST.travelBright=[-8,0,8,0,3,0,10];
+SCENE_ADJUST.travelClear=[5,3,12,0,10,6,5];
 const FAMILY_LABEL = {
+travelMood:"감성 여행",travelBright:"밝은 여행",travelClear:"선명한 여행",safeBright:"밝고 부드럽게",safeClear:"깔끔하고 선명하게",
 "portraitSoft":"부드러운 인물",
 "portraitBright":"화사한 인물",
 "landNatural":"선명한 풍경",
@@ -188,6 +193,7 @@ function diagnosePixels(width, height, rgba) {
 
 function diagnosisLabels(d) {
   const labels = [];
+  if (d.scenes) for(const scene of d.scenes) if(scene!==d.scene && labels.length<3) labels.push(scene);
   if (d.scene && !["노을","인물"].includes(d.scene)) labels.push(d.scene);
   function add(flag, text) { if (flag && labels.length < 4) labels.push(text); }
   add(d.night, "야간");
@@ -268,6 +274,8 @@ function recommendCandidates(diag, counts) {
 }
 
 function familyScores(d) {
+  if(d.scenes?.includes("인물") && d.scene==="여행") return [["travelMood",110],["portraitBright",100],["travelClear",90]];
+  if(!d.scene) return [["safeBright",100],["safeClear",90]];
   if (SCENE_STYLES[d.scene]) return SCENE_STYLES[d.scene].map((row,i)=>[row[0],110-i*10]);
   if (d.scene === "음식") return [["음식",110],["음식청량",100],["음식온기",90]];
   const scores = [];
@@ -308,11 +316,13 @@ function neutralValues(d) {
 
 function familyValues(id, d) {
   const v = emptyAdjust();
+  if (id==="safeBright" || id==="safeClear") { Object.assign(v,neutralValues(d)); v["그림자"]=Math.max(v["그림자"],d.backlight?24:8); v["밝기"]=id==="safeBright"?8:3; v["대비"]=id==="safeBright"?-6:4; v["선명도"]=id==="safeClear"?8:0; return roundAdjust(v); }
   if (SCENE_ADJUST[id]) {
     Object.assign(v, neutralValues(d));
     const keys=["대비","채도","생동감","따뜻함","선명도","명료도","밝기"];
     SCENE_ADJUST[id].forEach((n,i)=>{v[keys[i]]+=n;});
     if(d.scene==="야경"){v["노이즈 감소"]=id==="nightSoft"?24:16;v["하이라이트"]=Math.min(v["하이라이트"],-35);}
+    if(d.backlight && (d.scene==="여행" || d.scenes?.includes("인물"))) {v["그림자"]=Math.max(v["그림자"],24);v["하이라이트"]=Math.min(v["하이라이트"],-18);}
     return roundAdjust(v);
   }
   if (id === "필름") {
@@ -425,8 +435,12 @@ async function recognizeLocalScene(canvas) {
     return m.pipeline("zero-shot-image-classification","Xenova/clip-vit-base-patch32",{device:"wasm",dtype:"q8"});
   }).catch(e=>{scenePipeline=null;throw e;});
   const classify=await scenePipeline;
-  const labels={"a photograph of food or a meal on a dining table":"음식","a portrait photograph of a person or group of people":"인물","an outdoor landscape with mountains or countryside":"풍경","an ocean beach or seascape":"바다","a sunset sky over a landscape":"노을","a city or outdoor scene at night":"야경","a building or architecture":"건축물","a pet or animal":"동물","flowers or plants":"식물","an indoor room or interior":"실내","an unrelated object or other scene":"기타"};
+  const labels={"a photograph of food or a meal on a dining table":"음식","a portrait photograph of a person or group of people":"인물","an outdoor landscape with mountains or countryside":"풍경","an ocean beach or seascape":"바다","a sunset sky over a landscape":"노을","a city or outdoor scene at night":"야경","a building or architecture":"건축물","a pet or animal":"동물","flowers or plants":"식물","an indoor room or interior":"실내","a tourist travel photograph at a landmark monument or theme park":"여행","an unrelated object or other scene":"기타"};
   const rows=await classify(canvas.toDataURL("image/jpeg",0.85),Object.keys(labels));
-  if (!rows[0] || rows[0].score<0.35 || rows[0].score-(rows[1]?.score||0)<0.10) return null;
-  return labels[rows[0].label]==="기타"?null:labels[rows[0].label];
+  const best=rows[0];
+  if(!best || best.score<0.23 || labels[best.label]==="기타") return {scene:null,scenes:[]};
+  const scenes=[...new Set(rows.filter(r=>r.score>=0.12 && r.score>=best.score*0.45 && labels[r.label]!=="기타").map(r=>labels[r.label]))].slice(0,3);
+  let scene=labels[best.label];
+  if(scenes.includes("여행") && scenes.includes("인물")) scene="여행";
+  return {scene,scenes};
 }
