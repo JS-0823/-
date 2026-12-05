@@ -1,5 +1,7 @@
 "use strict";
 
+(function () {
+
 const PREVIEW_EDGE = 1600;
 const EXPORT_EDGE = 4096;
 const TASTE_KEY = "studio-taste-v1";
@@ -8,7 +10,8 @@ const stageEl = document.getElementById("stage");
 const viewEl = document.getElementById("view");
 const origEl = document.getElementById("orig");
 const handleEl = document.getElementById("handle");
-const fileEl = document.getElementById("file");
+const fileEl = document.getElementById("studio-file");
+const emptyEl = document.getElementById("empty");
 const statusEl = document.getElementById("status");
 const holdHintEl = document.getElementById("holdhint");
 const diagnosisEl = document.getElementById("diagnosis");
@@ -25,7 +28,7 @@ const toolsEl = document.getElementById("tools");
 const strengthEl = document.getElementById("strength");
 const strengthOut = document.getElementById("strength-out");
 const splitBtn = document.getElementById("split");
-const detailsEl = document.getElementById("details");
+const detailsEl = document.getElementById("studio-details");
 const slidersEl = document.getElementById("sliders");
 const resetBtn = document.getElementById("reset");
 const recipeBox = document.getElementById("recipe-box");
@@ -194,6 +197,7 @@ function draw() {
 
 async function loadFile(file) {
   setMessage("");
+  statusEl.hidden = false;
   statusEl.textContent = "사진을 열고 있어요.";
   try {
     const full = await decodeOriented(file, Math.min(EXPORT_EDGE, engine.maxTexture || EXPORT_EDGE));
@@ -226,11 +230,13 @@ async function loadFile(file) {
     scheduleRender();
     statusEl.textContent = "진단에 맞춰 후보를 골랐어요. 누르면 미리보기에 적용돼요.";
   } catch (e) {
+    statusEl.hidden = false;
     statusEl.textContent = "이미지를 열지 못했어요. JPG나 PNG로 다시 골라 주세요.";
   }
 }
 
 function reveal() {
+  if (emptyEl) emptyEl.hidden = true;
   stageEl.hidden = false;
   holdHintEl.hidden = false;
   diagnosisEl.hidden = false;
@@ -240,7 +246,8 @@ function reveal() {
   moreStylesEl.hidden = false;
   detailsEl.hidden = false;
   recipeBox.hidden = false;
-  saveRow.hidden = false;
+  if (saveRow) saveRow.hidden = true;
+  if (saveBtn) saveBtn.disabled = false;
 }
 
 async function decodeOriented(file, maxEdge) {
@@ -780,8 +787,5 @@ function saveCardImage() {
   }, "image/jpeg", 0.92);
 }
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {});
-  });
-}
+})();
+

@@ -1,32 +1,13 @@
-const CACHE = "studio-v2";
-const ASSETS = [
-  "./",
-  "./index.html",
-  "./styles.css",
-  "./presets.js",
-  "./diagnose.js",
-  "./engine.js",
-  "./app.js",
-  "./manifest.json",
-  "./icons/icon-180.png",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-];
+const CACHE = "studio-v3";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()),
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k.indexOf("studio-") === 0 && k !== CACHE)
-          .map((k) => caches.delete(k)),
-      ),
+      Promise.all(keys.filter((k) => k.indexOf("studio-") === 0 && k !== CACHE).map((k) => caches.delete(k))),
     ).then(() => self.clients.claim()),
   );
 });
@@ -34,20 +15,13 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  const scopePath = new URL("./", self.location.href).pathname;
-  if (url.pathname !== scopePath && url.pathname.indexOf(scopePath) !== 0) return;
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy));
-        }
-        return res;
-      }).catch(() => caches.match("./index.html"));
-    }),
+    fetch(req).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(req, copy));
+      }
+      return res;
+    }).catch(() => caches.match(req)),
   );
 });
