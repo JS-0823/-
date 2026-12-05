@@ -39,12 +39,23 @@ export default {async fetch(req,env){
  const day=new Date().toISOString().slice(0,10);
  const reserved=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 RETURNING used").bind(day).first();
  if(!reserved)return json({error:"사용량 기록 실패"},503);
+ const quality=form.get("quality")||"high";
+ if(!["high","normal","gpt"].includes(quality))return json({error:"품질 설정 오류"},400);
  const payload=new FormData();
  payload.append("prompt","Edit the supplied reference photograph, rather than inventing a new scene. Keep exactly the same people, their individual facial geometry, apparent age, expressions, gaze, eyewear, hairstyles, clothing, body proportions, hand gestures and positions. Preserve camera viewpoint, framing, background objects and spatial relationships. Keep hands anatomically plausible and avoid duplicated or missing people, limbs or objects. Change only the rendering medium and its characteristic lighting, texture and palette. "+styles[style]+" Maintain recognizable individual likeness and fine facial details; do not beautify, reshape faces or add invented details.");
  payload.append("input_image_0",file);payload.append("width",String(w));payload.append("height",String(h));
  const p=new Response(payload);
- const quality=form.get("quality")||"high";
- if(!["high","normal"].includes(quality))return json({error:"품질 설정 오류"},400);
+ if(quality==="gpt"){
+ if(!env.OPENAI_API_KEY)return json({error:"GPT 서버 설정 필요"},503);
+ const slot=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES ('gpt:trial:v1',1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<3 RETURNING used").first();
+ if(!slot)return json({error:"GPT 시험 사용 3회 한도 도달"},429);
+ const edit=new FormData();
+ edit.append("model","gpt-image-2.5-sunburst");edit.append("image",file);edit.append("prompt",payload.get("prompt"));edit.append("quality","high");edit.append("size",w===h?"1024x1024":w>h?"1536x1024":"1024x1536");edit.append("output_format","jpeg");edit.append("n","1");
+ const response=await fetch("https://api.openai.com/v1/images/edits",{method:"POST",headers:{Authorization:"Bearer "+env.OPENAI_API_KEY},body:edit});
+ if(!response.ok){console.error("OpenAI status",response.status);return json({error:"GPT 요청 실패 ("+response.status+"). 시험 횟수는 차감됩니다."},502);}
+ const data=await response.json();if(!data.data?.[0]?.b64_json)return json({error:"GPT 이미지 응답 없음"},502);
+ return json({image:data.data[0].b64_json,used:reserved.used,gptUsed:slot.used});
+ }
  const model=quality==="high"?"@cf/black-forest-labs/flux-2-klein-9b":"@cf/black-forest-labs/flux-2-klein-4b";
  const result=await env.AI.run(model,{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
  if(!result.image)throw Error("missing image");
