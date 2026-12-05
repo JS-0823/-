@@ -22,7 +22,8 @@ $("ai-generate").onclick=async()=>{
  const form=new FormData();form.append("image",blob,"photo.jpg");form.append("style",$("ai-style").value);form.append("width",String(dim(ratio>=1?768:768*ratio)));form.append("height",String(dim(ratio>=1?768/ratio:768)));
  msg("AI 변환 중...");
  const d=await call("/generate",form,{"Authorization":"Bearer "+token});
- result="data:image/jpeg;base64,"+d.image;$("ai-result").src=result;$("ai-result").hidden=false;$("ai-save").hidden=false;msg("완료 · 오늘 남은 횟수 "+d.remaining);
+ const generated=new Image();generated.src="data:image/jpeg;base64,"+d.image;await generated.decode();
+ const out=document.createElement("canvas");const edge=Math.max(generated.naturalWidth,generated.naturalHeight);out.width=Math.max(1,Math.round(ratio>=1?edge:edge*ratio));out.height=Math.max(1,Math.round(ratio>=1?edge/ratio:edge));const oc=out.getContext("2d");oc.fillStyle="#fff";oc.fillRect(0,0,out.width,out.height);const fit=Math.min(out.width/generated.naturalWidth,out.height/generated.naturalHeight);const gw=generated.naturalWidth*fit,gh=generated.naturalHeight*fit;oc.drawImage(generated,(out.width-gw)/2,(out.height-gh)/2,gw,gh);result=out.toDataURL("image/jpeg",.95);$("ai-result").src=result;$("ai-result").hidden=false;$("ai-save").hidden=false;msg("완료 · 오늘 가족 변환 요청 "+d.used+"회");
  }catch(e){msg(e.message);}finally{busy=false;$("ai-generate").disabled=false;$("ai-file").disabled=false;$("ai-style").disabled=false;}
 };
 $("ai-save").onclick=async()=>{if(!result)return;try{const blob=await (await fetch(result)).blob();const file=new File([blob],"ai-style.jpg",{type:"image/jpeg"});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return;}const a=document.createElement("a");a.href=result;a.download="ai-style.jpg";a.click();}catch(e){if(e.name!=="AbortError")msg("저장 실패: "+e.message);}};
