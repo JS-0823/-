@@ -11,7 +11,7 @@ $("ai-file").onchange=()=>{if(source)URL.revokeObjectURL(source);source="";$("ai
 async function call(path,body,headers){const r=await fetch(endpoint+path,{method:"POST",body,headers,cache:"no-store"});const d=await r.json();if(!r.ok){if(r.status===401)forget();throw Error(d.error||"요청 실패");}return d;}
 $("ai-generate").onclick=async()=>{
  if(busy)return;const f=$("ai-file").files[0];if(!f)return msg("사진을 선택하세요.");
- if(quality.value==="gpt"&&!confirm("GPT 고품질 변환을 1회 요청합니다. API 잔액이 차감됩니다. 사진이 OpenAI로 전송되며 실패해도 시험 횟수가 차감될 수 있습니다. 계속할까요?"))return;
+ if(quality.value==="gpt"&&!confirm("GPT 고품질 변환 가능 횟수가 1회 차감됩니다. 사용 횟수는 제한되어 있으며 실패 시에도 차감될 수 있습니다. 사진은 OpenAI로 전송됩니다. 계속할까요?"))return;
  busy=true;$("ai-generate").disabled=true;$("ai-file").disabled=true;$("ai-style").disabled=true;quality.disabled=true;$("ai-save").hidden=true;
  try{
  if(!token){const password=$("ai-password").value;if(!password)throw Error("가족 비밀번호를 입력하세요.");const d=await call("/login",JSON.stringify({password}),{"Content-Type":"application/json"});token=d.token;try{localStorage.setItem(key,token);}catch{}$("ai-password").value="";authUI();}
