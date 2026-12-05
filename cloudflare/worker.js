@@ -43,7 +43,10 @@ export default {async fetch(req,env){
  payload.append("prompt","Edit the supplied reference photograph, rather than inventing a new scene. Keep exactly the same people, their individual facial geometry, apparent age, expressions, gaze, eyewear, hairstyles, clothing, body proportions, hand gestures and positions. Preserve camera viewpoint, framing, background objects and spatial relationships. Keep hands anatomically plausible and avoid duplicated or missing people, limbs or objects. Change only the rendering medium and its characteristic lighting, texture and palette. "+styles[style]+" Maintain recognizable individual likeness and fine facial details; do not beautify, reshape faces or add invented details.");
  payload.append("input_image_0",file);payload.append("width",String(w));payload.append("height",String(h));
  const p=new Response(payload);
- const result=await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b",{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
+ const quality=form.get("quality")||"high";
+ if(!["high","normal"].includes(quality))return json({error:"품질 설정 오류"},400);
+ const model=quality==="high"?"@cf/black-forest-labs/flux-2-klein-9b":"@cf/black-forest-labs/flux-2-klein-4b";
+ const result=await env.AI.run(model,{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
  if(!result.image)throw Error("missing image");
  return json({image:result.image,used:reserved.used});
  }catch(e){console.error(e.message);if(/quota|neurons|rate limit|allocation|\b429\b/i.test(String(e.message)))return json({error:"AI 사용량 제한에 도달했습니다. 무료 한도는 한국 시간 오전 9시에 초기화됩니다."},429);return json({error:"처리 실패. 서버 로그 확인"},500);}
