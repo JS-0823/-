@@ -63,10 +63,13 @@ buildChips();
 buildSliders();
 syncControls();
 
-fileEl.addEventListener("change", function () {
+let selectionVersion=0;
+fileEl.addEventListener("change", async function () {
   const file = fileEl.files && fileEl.files[0];
-  fileEl.value = "";
-  if (file) loadFile(file);
+  if (!file) return;
+  const version=++selectionVersion;
+  try { await loadFile(file,version); }
+  finally { if(version===selectionVersion) fileEl.value=""; }
 });
 
 strengthEl.addEventListener("input", function () {
@@ -209,12 +212,13 @@ function draw() {
   syncOrig();
 }
 
-async function loadFile(file) {
+async function loadFile(file, version) {
   setMessage("");
   statusEl.hidden = false;
   statusEl.textContent = "사진을 열고 있어요.";
   try {
     const full = await decodeOriented(file, Math.min(EXPORT_EDGE, engine.maxTexture || EXPORT_EDGE));
+    if(version!==selectionVersion)return;
     const previewSize = fitSize(full.width, full.height, PREVIEW_EDGE);
     const preview = scaleCanvas(full, previewSize.w, previewSize.h);
     state.full = full;
@@ -257,7 +261,9 @@ async function loadFile(file) {
     window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
     statusEl.hidden = false;
+    if(version!==selectionVersion)return;
     statusEl.textContent = "이미지를 열지 못했어요. JPG나 PNG로 다시 골라 주세요.";
+    console.warn("Photo load failed",e);
   }
 }
 
@@ -282,7 +288,15 @@ async function decodeOriented(file, maxEdge) {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch (e) {
-    bitmap = await createImageBitmap(file);
+    try { bitmap = await createImageBitmap(file); }
+    catch (_) {
+      const url=URL.createObjectURL(file);
+      try {
+        const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
+        const size=fitSize(img.naturalWidth,img.naturalHeight,maxEdge);
+        return scaleCanvas(img,size.w,size.h);
+      } finally { URL.revokeObjectURL(url); }
+    }
   }
   const size = fitSize(bitmap.width, bitmap.height, maxEdge);
   const full = scaleCanvas(bitmap, size.w, size.h);
