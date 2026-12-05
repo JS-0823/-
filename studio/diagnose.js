@@ -23,6 +23,8 @@ const DIAG_POINT = 0.82;
 const CARD_ORDER = ["노출", "휘도", "하이라이트", "그림자", "대비", "밝기", "블랙포인트", "채도", "생동감", "따뜻함", "색조", "선명도", "명료도", "노이즈 감소", "비네트"];
 
 const FAMILY_LABEL = {
+  "음식청량": "깔끔한 음식",
+  "음식온기": "따뜻한 음식",
   "필름": "필름",
   "시네마틱": "시네마틱",
   "청량": "밝고 청량",
@@ -241,6 +243,7 @@ function recommendCandidates(diag, counts) {
 }
 
 function familyScores(d) {
+  if (d.scene === "음식") return [["음식",110],["음식청량",100],["음식온기",90]];
   const scores = [];
   if (d.night) scores.push(["야경", 90]);
   if (d.scene === "노을") scores.push(["노을", 100]);
@@ -334,6 +337,14 @@ function familyValues(id, d) {
     v["선명도"] = -8;
     v["명료도"] = -6;
     v["밝기"] = 6;
+  } else if (id === "음식청량" || id === "음식온기") {
+    Object.assign(v, neutralValues(d));
+    v["생동감"] = id === "음식청량" ? 14 : 18;
+    v["채도"] = 3;
+    v["따뜻함"] = clampNum(-d.rb * 55 + (id === "음식온기" ? 15 : -3), -20, 20);
+    v["선명도"] = 10;
+    v["명료도"] = 6;
+    v["하이라이트"] = Math.min(v["하이라이트"], -12);
   } else if (id === "음식") {
     v["생동감"] = clampNum(28 - (d.sat > 0.6 ? 10 : 0), 12, 36);
     v["채도"] = 8;
