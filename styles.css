@@ -453,4 +453,4 @@ body.tab-recipe .dock { display: none !important; }
 .empty h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.04em; margin: 0; }
 .empty p { margin: 0; color: var(--muted); font-size: 15px; }
 .file-btn.big { min-height: 56px; padding: 16px 28px; font-size: 17px; border-radius: 16px; }
-#panel-studio { padding-bottom: 72px; }
+#panel-studio { padding-bottom: calc(96px + var(--safe-bot)); }

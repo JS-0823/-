@@ -6,6 +6,7 @@ const PREVIEW_EDGE = 1600;
 const EXPORT_EDGE = 4096;
 const TASTE_KEY = "studio-taste-v1";
 
+const previewPinEl = document.getElementById("preview-pin");
 const stageEl = document.getElementById("stage");
 const viewEl = document.getElementById("view");
 const origEl = document.getElementById("orig");
@@ -175,8 +176,21 @@ handleEl.addEventListener("pointerup", function () { dragging = false; });
 handleEl.addEventListener("pointercancel", function () { dragging = false; });
 
 window.addEventListener("resize", function () {
-  if (state.preview) layoutStage(state.preview.width, state.preview.height);
+  if (state.preview) placePreview();
 });
+
+let pinFrame = 0;
+function updatePreviewPin() {
+  pinFrame = 0;
+  const y = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+  const t = Math.min(1, y / 140);
+  document.documentElement.style.setProperty("--preview-t", t.toFixed(3));
+  if (state.preview) placePreview();
+}
+window.addEventListener("scroll", function () {
+  if (pinFrame) return;
+  pinFrame = window.requestAnimationFrame(updatePreviewPin);
+}, { passive: true });
 
 let raf = 0;
 function scheduleRender() {
@@ -216,7 +230,6 @@ async function loadFile(file) {
     splitBtn.classList.remove("on");
     splitBtn.setAttribute("aria-pressed", "false");
     reveal();
-    layoutStage(preview.width, preview.height);
     origEl.width = preview.width;
     origEl.height = preview.height;
     origEl.getContext("2d").drawImage(preview, 0, 0, preview.width, preview.height);
@@ -228,7 +241,8 @@ async function loadFile(file) {
     renderCandidates();
     markChips();
     scheduleRender();
-    statusEl.textContent = "진단에 맞춰 후보를 골랐어요. 누르면 미리보기에 적용돼요.";
+    statusEl.hidden = true;
+    window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
     statusEl.hidden = false;
     statusEl.textContent = "이미지를 열지 못했어요. JPG나 PNG로 다시 골라 주세요.";
@@ -237,6 +251,7 @@ async function loadFile(file) {
 
 function reveal() {
   if (emptyEl) emptyEl.hidden = true;
+  if (previewPinEl) previewPinEl.hidden = false;
   stageEl.hidden = false;
   holdHintEl.hidden = false;
   diagnosisEl.hidden = false;
@@ -279,17 +294,28 @@ function fitSize(width, height, maxEdge) {
   return { w: Math.max(1, Math.round(width * scale)), h: Math.max(1, Math.round(height * scale)) };
 }
 
-function layoutStage(width, height) {
-  const parent = stageEl.parentElement.clientWidth || 360;
-  let cssW = parent;
-  let cssH = cssW * (height / width);
-  const maxH = Math.min(window.innerHeight * 0.3, 280);
-  if (cssH > maxH) {
-    cssH = maxH;
-    cssW = cssH * (width / height);
-  }
-  stageEl.style.width = Math.round(cssW) + "px";
-  stageEl.style.height = Math.round(cssH) + "px";
+function placePreview() {
+  if (!state.preview || !stageEl) return;
+  const imgW = state.preview.width;
+  const imgH = state.preview.height;
+  const boxW = stageEl.clientWidth;
+  const boxH = stageEl.clientHeight;
+  if (!imgW || !imgH || !boxW || !boxH) return;
+  const scale = Math.min(boxW / imgW, boxH / imgH);
+  const cssW = Math.max(1, Math.round(imgW * scale));
+  const cssH = Math.max(1, Math.round(imgH * scale));
+  const left = Math.round((boxW - cssW) / 2);
+  const top = Math.round((boxH - cssH) / 2);
+  [viewEl, origEl].forEach(function (canvas) {
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    canvas.style.left = left + "px";
+    canvas.style.top = top + "px";
+  });
+  handleEl.style.left = Math.round(left + cssW * state.splitX) + "px";
+  handleEl.style.top = top + "px";
+  handleEl.style.height = cssH + "px";
+  handleEl.style.bottom = "auto";
 }
 
 function blankValues() {
@@ -333,7 +359,13 @@ function buildChips() {
   }
 }
 
+function restoreScroll(y) {
+  window.scrollTo(0, y);
+  window.requestAnimationFrame(function () { window.scrollTo(0, y); });
+}
+
 function selectChip(id) {
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
   state.overrides = {};
   state.strength = 100;
   strengthEl.value = "100";
@@ -352,6 +384,7 @@ function selectChip(id) {
   }
   markChips();
   scheduleRender();
+  restoreScroll(y);
 }
 
 function applyLook(id, setChip) {
@@ -373,7 +406,10 @@ function markChips() {
     chips[i].setAttribute("aria-checked", on ? "true" : "false");
     if (on) active = chips[i];
   }
-  if (active && active.scrollIntoView) active.scrollIntoView({ inline: "center", block: "nearest" });
+  if (!active || !active.parentElement) return;
+  const row = active.parentElement;
+  const left = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
+  row.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
 }
 
 function buildSliders() {
@@ -458,7 +494,7 @@ function syncOrig() {
     origEl.style.clipPath = "none";
   }
   handleEl.hidden = !state.split;
-  handleEl.style.left = (state.splitX * 100) + "%";
+  placePreview();
 }
 
 function syncControls() {
@@ -467,7 +503,7 @@ function syncControls() {
 }
 
 function moveSplit(event) {
-  const rect = stageEl.getBoundingClientRect();
+  const rect = viewEl.getBoundingClientRect();
   const x = (event.clientX - rect.left) / Math.max(rect.width, 1);
   state.splitX = Math.max(0.06, Math.min(0.94, x));
   if (!state.split) {
@@ -655,6 +691,7 @@ function renderCandidates() {
 }
 
 function selectCandidate(cand) {
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
   state.overrides = {};
   state.base = Object.assign(blankValues(), cand.values);
   state.filter = cand.filter || "";
@@ -669,6 +706,7 @@ function selectCandidate(cand) {
   if (state.diag) renderCandidates();
   else markCandidate();
   scheduleRender();
+  restoreScroll(y);
 }
 
 function markCandidate() {
