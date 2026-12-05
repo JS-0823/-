@@ -47,6 +47,7 @@ const state = {
   overrides: {},
   strength: 100,
   filter: "",
+  options: { adaptive: true },
   chip: "",
   split: false,
   splitX: 0.5,
@@ -206,7 +207,7 @@ function scheduleRender() {
 
 function draw() {
   if (!state.preview) return;
-  engine.render(effectiveValues(), { mono: state.filter.indexOf("모노") >= 0 });
+  engine.render(effectiveValues(), { ...state.options, mono: state.filter.indexOf("모노") >= 0 });
   paintSliders();
   paintRecipe();
   syncOrig();
@@ -226,6 +227,7 @@ async function loadFile(file, version) {
     state.overrides = {};
     state.base = blankValues();
     state.filter = "";
+    state.options = { adaptive: true };
     state.chip = "";
     state.strength = 100;
     state.split = false;
@@ -246,24 +248,29 @@ async function loadFile(file, version) {
     markChips();
     scheduleRender();
     statusEl.hidden = true;
-    const currentDiag=state.diag;
-    diagnosisEl.insertAdjacentHTML("afterbegin",'<span class="chip">기기 내 AI 분석 중…</span>');
-    recognizeLocalScene(preview).then(scene=>{
-      if(version!==selectionVersion||state.preview!==preview||state.diag!==currentDiag)return;
-      currentDiag.scene=scene.scene;
-      currentDiag.scenes=scene.scenes;
-      currentDiag.labels=diagnosisLabels(currentDiag);
-      renderDiagnosis();renderCandidates();
-    }).catch((error)=>{
-      if(version!==selectionVersion||state.preview!==preview||state.diag!==currentDiag)return;
-      console.warn("Local scene analysis unavailable",error);
+    const currentDiag = state.diag;
+    const isCurrent = () => state.diag === currentDiag;
+    setAnalysisNote("기기 내 AI 분석 중…");
+    Promise.resolve().then(() => recognizeLocalScene(preview)).then(result => {
+      if (!result || !isCurrent()) return;
+      currentDiag.scene = result.scene;
+      currentDiag.scenes = result.scenes;
+      currentDiag.personArea = result.personArea;
+      currentDiag.labels = diagnosisLabels(currentDiag);
       renderDiagnosis();
-      const note=document.createElement("span");note.className="chip";note.textContent="기본 분석 적용";diagnosisEl.appendChild(note);
+      if (result.partial) setAnalysisNote("장면 분석 적용 · 인물 감지 제한");
+      else if (!result.scene) setAnalysisNote("기본 보정 추천");
+      renderCandidates();
+    }).catch(error => {
+      if (!isCurrent()) return;
+      console.warn("Local scene analysis unavailable", error);
+      renderDiagnosis();
+      setAnalysisNote("기본 분석 적용");
     });
     window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
+    if (version !== selectionVersion) return;
     statusEl.hidden = false;
-    if(version!==selectionVersion)return;
     statusEl.textContent = "이미지를 열지 못했어요. JPG나 PNG로 다시 골라 주세요.";
     console.warn("Photo load failed",e);
   }
@@ -403,6 +410,7 @@ function selectChip(id) {
   if (id === "자동") {
     state.chip = "자동";
     state.filter = "";
+    state.options = {};
     state.base = state.preview ? analyzeCanvas(state.preview) : blankValues();
     state.applied = { values: Object.assign(blankValues(), state.base), filter: "" };
   } else {
@@ -422,6 +430,7 @@ function applyLook(id, setChip) {
   const keys = Object.keys(look.values);
   for (let i = 0; i < keys.length; i += 1) state.base[keys[i]] = look.values[keys[i]];
   state.filter = look.filter || "";
+  state.options = {};
   if (setChip) state.chip = id;
 }
 
@@ -451,7 +460,7 @@ function buildSliders() {
     output.textContent = "0";
     const input = document.createElement("input");
     input.type = "range";
-    input.min = "-100";
+    input.min = key === "노이즈 감소" ? "0" : "-100";
     input.max = "100";
     input.value = "0";
     input.dataset.key = key;
@@ -618,7 +627,7 @@ async function exportJpeg() {
   setMessage("새 JPEG를 만들고 있어요. 원본은 그대로예요.");
   try {
     engine.setSource(state.full);
-    engine.render(effectiveValues(), { mono: state.filter.indexOf("모노") >= 0 });
+    engine.render(effectiveValues(), { ...state.options, mono: state.filter.indexOf("모노") >= 0 });
     const blob = await engine.toBlob(0.92);
     engine.setSource(state.preview);
     scheduleRender();
@@ -666,6 +675,13 @@ function fallbackCopy(text) {
 
 function setMessage(text) { messageEl.textContent = text; }
 
+function setAnalysisNote(text) {
+  const note = document.createElement("span");
+  note.className = "chip";
+  note.textContent = text;
+  diagnosisEl.prepend(note);
+}
+
 function renderDiagnosis() {
   diagnosisEl.innerHTML = "";
   const labels = state.diag && state.diag.labels ? state.diag.labels : [];
@@ -689,6 +705,7 @@ function renderCandidates() {
       family: fav.family || "취향",
       values: fav.values,
       filter: fav.filter || "",
+      options: fav.options,
       favorite: true,
     };
   });
@@ -723,6 +740,7 @@ function selectCandidate(cand) {
   state.overrides = {};
   state.base = Object.assign(blankValues(), cand.values);
   state.filter = cand.filter || "";
+  state.options = cand.options || {};
   state.chip = cand.id;
   state.family = cand.family && cand.family !== "뉴트럴" && cand.family !== "취향" ? cand.family : "";
   state.applied = { values: Object.assign(blankValues(), state.base), filter: state.filter };
@@ -763,7 +781,7 @@ function paintThumb(source, cand, target) {
     thumbEngine.setSource(source);
     thumbBound = state.thumbStamp;
   }
-  thumbEngine.render(cand.values, { mono: (cand.filter || "").indexOf("모노") >= 0 });
+  thumbEngine.render(cand.values, { ...cand.options, mono: (cand.filter || "").indexOf("모노") >= 0 });
   thumbEngine.copyFrame(target);
 }
 
@@ -816,6 +834,7 @@ function saveFavorite(rawName) {
     family: state.family || "취향",
     values: effectiveValues(),
     filter: state.filter || "",
+    options: state.options,
   });
   prefs.favorites = prefs.favorites.slice(0, 8);
   savePrefs(prefs);

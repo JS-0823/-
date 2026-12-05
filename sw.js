@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v18-quality";
+const CACHE = "correction-recipe-v19-local-quality";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,9 @@ const ASSETS = [
   "./studio/styles.css",
   "./studio/presets.js",
   "./studio/diagnose.js",
+  "./studio/scene-model.mjs",
+  "./studio/scene-worker.mjs",
+  "./studio/scene-prototypes.mjs",
   "./studio/engine.js",
   "./studio/app.js",
 ];
@@ -42,7 +45,12 @@ function networkFirst(req) {
       caches.open(CACHE).then((cache) => cache.put(req, copy));
     }
     return res;
-  }).catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")));
+  }).catch(async () => {
+    const cached = await caches.match(req);
+    if (cached) return cached;
+    if (req.mode === "navigate") return caches.match("./index.html");
+    return Response.error();
+  });
 }
 
 self.addEventListener("fetch", (event) => {
