@@ -22,7 +22,32 @@ const DIAG_SH = 0.04;
 const DIAG_POINT = 0.82;
 const CARD_ORDER = ["노출", "휘도", "하이라이트", "그림자", "대비", "밝기", "블랙포인트", "채도", "생동감", "따뜻함", "색조", "선명도", "명료도", "노이즈 감소", "비네트"];
 
+const SCENE_STYLES = {"인물":[["인물","인물 피부"],["portraitSoft","부드러운 인물"],["portraitBright","화사한 인물"]],"풍경":[["청량","밝고 청량"],["landNatural","선명한 풍경"],["landSoft","감성 풍경"]],"바다":[["seaClear","청량한 바다"],["seaBlue","푸른 바다"],["seaSoft","부드러운 바다"]],"노을":[["노을","따뜻한 노을"],["sunSoft","은은한 노을"],["sunRich","깊은 노을"]],"야경":[["야경","야경"],["nightClear","선명한 야경"],["nightSoft","은은한 야경"]],"건축물":[["archClear","선명한 건축"],["archNeutral","깔끔한 건축"],["archMood","감성 건축"]],"동물":[["petClear","생생한 동물"],["petSoft","부드러운 동물"],["petWarm","따뜻한 동물"]],"식물":[["plantFresh","싱그러운 식물"],["plantClear","선명한 식물"],["plantSoft","은은한 식물"]],"실내":[["roomClear","깔끔한 실내"],["roomBright","밝은 실내"],["roomWarm","따뜻한 실내"]]};
+const SCENE_ADJUST = {"portraitSoft":[-8,-4,5,4,-6,-6,5],"portraitBright":[-4,2,8,0,-3,-3,10],"landNatural":[12,4,15,0,14,12,0],"landSoft":[-8,-5,8,5,2,-3,4],"seaClear":[8,3,18,-12,10,8,5],"seaBlue":[12,6,20,-18,8,8,0],"seaSoft":[-6,-3,10,-7,2,-2,6],"sunSoft":[-8,2,10,12,0,-4,3],"sunRich":[10,6,20,22,5,6,-3],"nightClear":[12,0,8,0,10,8,0],"nightSoft":[-5,-4,5,3,0,-4,3],"archClear":[14,0,5,0,16,14,0],"archNeutral":[6,-3,4,0,10,6,4],"archMood":[12,-8,5,8,8,8,-3],"petClear":[8,3,12,0,14,10,3],"petSoft":[-6,-3,6,3,2,-4,5],"petWarm":[4,2,10,10,8,4,3],"plantFresh":[6,4,20,-3,8,6,4],"plantClear":[12,5,15,0,14,10,0],"plantSoft":[-6,-4,8,4,2,-3,5],"roomClear":[5,-3,5,0,8,5,5],"roomBright":[-4,0,8,0,4,0,12],"roomWarm":[-3,0,8,12,3,0,6]};
 const FAMILY_LABEL = {
+"portraitSoft":"부드러운 인물",
+"portraitBright":"화사한 인물",
+"landNatural":"선명한 풍경",
+"landSoft":"감성 풍경",
+"seaClear":"청량한 바다",
+"seaBlue":"푸른 바다",
+"seaSoft":"부드러운 바다",
+"sunSoft":"은은한 노을",
+"sunRich":"깊은 노을",
+"nightClear":"선명한 야경",
+"nightSoft":"은은한 야경",
+"archClear":"선명한 건축",
+"archNeutral":"깔끔한 건축",
+"archMood":"감성 건축",
+"petClear":"생생한 동물",
+"petSoft":"부드러운 동물",
+"petWarm":"따뜻한 동물",
+"plantFresh":"싱그러운 식물",
+"plantClear":"선명한 식물",
+"plantSoft":"은은한 식물",
+"roomClear":"깔끔한 실내",
+"roomBright":"밝은 실내",
+"roomWarm":"따뜻한 실내",
   "음식청량": "깔끔한 음식",
   "음식온기": "따뜻한 음식",
   "필름": "필름",
@@ -243,6 +268,7 @@ function recommendCandidates(diag, counts) {
 }
 
 function familyScores(d) {
+  if (SCENE_STYLES[d.scene]) return SCENE_STYLES[d.scene].map((row,i)=>[row[0],110-i*10]);
   if (d.scene === "음식") return [["음식",110],["음식청량",100],["음식온기",90]];
   const scores = [];
   if (d.night) scores.push(["야경", 90]);
@@ -282,6 +308,13 @@ function neutralValues(d) {
 
 function familyValues(id, d) {
   const v = emptyAdjust();
+  if (SCENE_ADJUST[id]) {
+    Object.assign(v, neutralValues(d));
+    const keys=["대비","채도","생동감","따뜻함","선명도","명료도","밝기"];
+    SCENE_ADJUST[id].forEach((n,i)=>{v[keys[i]]+=n;});
+    if(d.scene==="야경"){v["노이즈 감소"]=id==="nightSoft"?24:16;v["하이라이트"]=Math.min(v["하이라이트"],-35);}
+    return roundAdjust(v);
+  }
   if (id === "필름") {
     v["대비"] = d.std > 0.25 ? -28 : -18;
     v["블랙포인트"] = d.shCrush > 0.1 ? -12 : -20;
