@@ -1,10 +1,11 @@
-const CACHE = "correction-recipe-v4";
+const CACHE = "correction-recipe-v5-ai";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./boot.js",
+  "./ai/app.js",
   "./manifest.json",
   "./icons/icon-180.png",
   "./icons/icon-192.png",

@@ -3,21 +3,23 @@
 (function () {
   const studioPanel = document.getElementById("panel-studio");
   const recipePanel = document.getElementById("panel-recipe");
+  const aiPanel = document.getElementById("panel-ai");
   const tabs = document.querySelectorAll(".tabbar .tab");
   const toast = document.getElementById("toast");
 
   function showTab(name) {
-    const studio = name !== "recipe";
+    const studio = name === "studio";
+    aiPanel.hidden = name !== "ai";
     studioPanel.hidden = !studio;
-    recipePanel.hidden = studio;
+    recipePanel.hidden = name !== "recipe";
     document.body.classList.toggle("tab-studio", studio);
-    document.body.classList.toggle("tab-recipe", !studio);
+    document.body.classList.toggle("tab-recipe", name === "recipe");
     for (let i = 0; i < tabs.length; i += 1) {
-      const on = tabs[i].dataset.tab === (studio ? "studio" : "recipe");
+      const on = tabs[i].dataset.tab === name;
       tabs[i].classList.toggle("on", on);
       tabs[i].setAttribute("aria-selected", on ? "true" : "false");
     }
-    try { sessionStorage.setItem("active-tab", studio ? "studio" : "recipe"); } catch (e) { /* ignore */ }
+    try { sessionStorage.setItem("active-tab", name); } catch (e) { /* ignore */ }
   }
 
   for (let i = 0; i < tabs.length; i += 1) {
@@ -27,7 +29,7 @@
   let initial = "studio";
   try {
     if (location.hash === "#recipe") initial = "recipe";
-    else if (sessionStorage.getItem("active-tab") === "recipe") initial = "recipe";
+    else if (["recipe","ai"].includes(sessionStorage.getItem("active-tab"))) initial = sessionStorage.getItem("active-tab");
   } catch (e) { /* ignore */ }
   showTab(initial);
 
