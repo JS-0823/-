@@ -21,6 +21,10 @@ export default {async fetch(req,env){
  const path=new URL(req.url).pathname;
  try{
  if(path==="/login"){
+ const ip=req.headers.get("CF-Connecting-IP")||"unknown";
+ const bucket="login:"+await sign(ip,env.APP_PASSWORD)+":"+Math.floor(Date.now()/900000);
+ const attempt=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<10 RETURNING used").bind(bucket).first();
+ if(!attempt)return json({error:"인증 시도 제한. 15분 후 다시 시도하세요."},429);
  const body=await req.json();
  if(!equal(body.password,env.APP_PASSWORD))return json({error:"비밀번호 오류"},401);
  const expiry=String(Date.now()+30*86400000);
@@ -29,17 +33,18 @@ export default {async fetch(req,env){
  const [expiry,signature]=(req.headers.get("Authorization")||"").replace(/^Bearer /,"").split(".");
  if(!expiry||!signature||!Number.isFinite(Number(expiry))||Number(expiry)<Date.now()||!equal(signature,await sign(expiry,env.APP_PASSWORD)))return json({error:"다시 인증하세요"},401);
  if(path!=="/generate")return json({error:"Not found"},404);
+ if(Number(req.headers.get("Content-Length"))>6*1024*1024)return json({error:"사진 용량 초과"},413);
  const form=await req.formData(),file=form.get("image"),style=form.get("style"),w=Number(form.get("width")),h=Number(form.get("height"));
  if(!(file instanceof File)||!file.size||file.size>5*1024*1024||!["image/jpeg","image/png","image/webp"].includes(file.type)||!Object.hasOwn(styles,style)||![w,h].every(n=>Number.isInteger(n)&&n>=256&&n<=768&&n%16===0))return json({error:"사진 또는 스타일 설정 오류"},400);
  const day=new Date().toISOString().slice(0,10);
- const reserved=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<5 RETURNING used").bind(day).first();
- if(!reserved)return json({error:"가족 일일 생성 한도 5회 소진"},429);
+ const reserved=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 RETURNING used").bind(day).first();
+ if(!reserved)return json({error:"사용량 기록 실패"},503);
  const payload=new FormData();
  payload.append("prompt",styles[style]+" Preserve original people, facial features, clothing, pose, composition and background.");
  payload.append("input_image_0",file);payload.append("width",String(w));payload.append("height",String(h));
  const p=new Response(payload);
  const result=await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b",{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
  if(!result.image)throw Error("missing image");
- return json({image:result.image,remaining:5-reserved.used});
- }catch(e){console.error(e.message);return json({error:"처리 실패. 서버 로그 확인"},500);}
+ return json({image:result.image,used:reserved.used});
+ }catch(e){console.error(e.message);if(/quota|neurons|rate limit|allocation|\b429\b/i.test(String(e.message)))return json({error:"AI 사용량 제한에 도달했습니다. 무료 한도는 한국 시간 오전 9시에 초기화됩니다."},429);return json({error:"처리 실패. 서버 로그 확인"},500);}
 }};
