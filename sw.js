@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v11-save-labels";
+const CACHE = "correction-recipe-v12-history-labels";
 const ASSETS = [
   "./",
   "./index.html",
