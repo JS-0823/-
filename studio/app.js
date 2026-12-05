@@ -242,6 +242,17 @@ async function loadFile(file) {
     markChips();
     scheduleRender();
     statusEl.hidden = true;
+    const currentDiag=state.diag;
+    diagnosisEl.insertAdjacentHTML("afterbegin",'<span class="chip">기기 내 AI 분석 중…</span>');
+    recognizeLocalScene(preview).then(scene=>{
+      if(state.preview!==preview||state.diag!==currentDiag)return;
+      currentDiag.scene=scene;
+      currentDiag.labels=diagnosisLabels(currentDiag);
+      renderDiagnosis();renderCandidates();
+    }).catch(()=>{
+      if(state.preview!==preview||state.diag!==currentDiag)return;
+      renderDiagnosis();
+    });
     window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
     statusEl.hidden = false;
