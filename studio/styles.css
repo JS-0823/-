@@ -28,6 +28,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   min-height: 100dvh;
@@ -43,7 +44,7 @@ main { max-width: 480px; margin: 0 auto; }
   margin-bottom: 12px;
 }
 h1 { font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -0.03em; }
-.sub, .hint, .msg { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 4px 0 0; }
+.sub, .hint, .msg { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 4px 0 0; word-break: keep-all; }
 .back {
   flex: none;
   color: var(--text);
@@ -176,10 +177,68 @@ h1 { font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -0.03em; }
 .slider span { font-size: 14px; }
 .slider output { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 700; }
 #reset, #copy { margin-top: 12px; width: 100%; }
-.recipe { font-size: 14px; line-height: 1.5; word-break: keep-all; }
+.recipe { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.recipe li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.recipe .k { color: var(--muted); }
+.recipe .v { font-variant-numeric: tabular-nums; font-weight: 750; }
+.card .hint { margin-bottom: 4px; }
+#copy, #card-save, #reset { margin-top: 10px; width: 100%; }
 .save-row { margin-top: 14px; }
 #save { width: 100%; }
 .msg:empty { display: none; }
+.diag { padding-top: 8px; }
+.diag .chip { min-height: 32px; font-size: 13px; pointer-events: none; }
+.cand-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 8px 0 4px;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+.cand-row::-webkit-scrollbar { display: none; }
+.cand {
+  flex: none;
+  width: 112px;
+  scroll-snap-align: start;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+.cand canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: var(--stage);
+}
+.cand .name { display: block; margin-top: 6px; font-size: 13px; font-weight: 750; }
+.cand .sub { display: block; color: var(--muted); font-size: 11px; font-weight: 550; }
+.cand.on { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cand-actions:not([hidden]), .fav-form:not([hidden]) { display: flex; gap: 8px; margin-top: 8px; }
+.cand-actions .btn, .fav-form .btn { flex: 1; }
+.fav-form input {
+  flex: 1.4;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 16px;
+}
 @media (max-width: 390px) {
   body { padding-left: 14px; padding-right: 14px; }
   h1 { font-size: 20px; }

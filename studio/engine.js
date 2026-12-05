@@ -149,7 +149,23 @@ function tryWebGL(canvas) {
     });
   }
 
-  return { kind: "webgl", maxTexture: maxTexture, resize: resize, setSource: setSource, render: render, toBlob: toBlob };
+  function copyFrame(target) {
+    const w = canvas.width;
+    const h = canvas.height;
+    target.width = w;
+    target.height = h;
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const ctx = target.getContext("2d");
+    const image = ctx.createImageData(w, h);
+    const row = w * 4;
+    for (let y = 0; y < h; y += 1) {
+      image.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+
+  return { kind: "webgl", maxTexture: maxTexture, resize: resize, setSource: setSource, render: render, toBlob: toBlob, copyFrame: copyFrame };
 }
 
 function buildProgram(gl) {
@@ -379,7 +395,13 @@ function createCanvas2DEngine(canvas) {
       canvas.toBlob(function (blob) { resolve(blob); }, "image/jpeg", quality);
     });
   }
-  return { kind: "2d", maxTexture: 4096, resize: resize, setSource: setSource, render: render, toBlob: toBlob };
+  function copyFrame(target) {
+    target.width = canvas.width;
+    target.height = canvas.height;
+    target.getContext("2d").drawImage(canvas, 0, 0);
+  }
+
+  return { kind: "2d", maxTexture: 4096, resize: resize, setSource: setSource, render: render, toBlob: toBlob, copyFrame: copyFrame };
 }
 
 function neighborAverage(src, width, height, x, y, radius) {
