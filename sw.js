@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v7-save";
+const CACHE = "correction-recipe-v8-android-save";
 const ASSETS = [
   "./",
   "./index.html",
