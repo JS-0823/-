@@ -73,6 +73,9 @@ function tryWebGL(canvas) {
     clarity: gl.getUniformLocation(program, "u_clarity"),
     vignette: gl.getUniformLocation(program, "u_vignette"),
     mono: gl.getUniformLocation(program, "u_mono"),
+    adaptive: gl.getUniformLocation(program, "u_adaptive"),
+    portrait: gl.getUniformLocation(program, "u_portrait"),
+    denoise: gl.getUniformLocation(program, "u_denoise"),
   };
   gl.useProgram(program);
   gl.enableVertexAttribArray(loc.pos);
@@ -125,6 +128,9 @@ function tryWebGL(canvas) {
     gl.uniform1f(loc.clarity, n("명료도"));
     gl.uniform1f(loc.vignette, n("비네트"));
     gl.uniform1f(loc.mono, mono);
+    gl.uniform1f(loc.adaptive, options?.adaptive ? 1 : 0);
+    gl.uniform1f(loc.portrait, options?.protectSkin ? 1 : 0);
+    gl.uniform1f(loc.denoise, Math.max(0, n("노이즈 감소")));
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
@@ -198,6 +204,9 @@ function buildProgram(gl) {
     "uniform float u_clarity;",
     "uniform float u_vignette;",
     "uniform float u_mono;",
+    "uniform float u_adaptive;",
+    "uniform float u_portrait;",
+    "uniform float u_denoise;",
     "float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }",
     "vec3 toLinear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }",
     "vec3 toSRGB(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }",
@@ -214,22 +223,52 @@ function buildProgram(gl) {
     "  vec3 over = max(c - start, 0.0);",
     "  return min(c, vec3(start)) + over / (1.0 + over * 1.7);",
     "}",
+    "vec3 fitGamut(vec3 c, float originalPeak) {",
+    "  float peak = max(c.r, max(c.g, c.b));",
+    "  if (peak > max(0.84, originalPeak)) {",
+    "    float knee = clamp(originalPeak, 0.84, 0.982);",
+    "    float headroom = 0.992 - knee;",
+    "    float excess = peak - knee;",
+    "    float compressed = knee + headroom * excess / (headroom + excess);",
+    "    c *= max(originalPeak, compressed) / peak;",
+    "  }",
+    "  float low = min(c.r, min(c.g, c.b));",
+    "  if (low < 0.0) {",
+    "    float y = max(0.0, luma(c));",
+    "    c = mix(vec3(y), c, y / max(y - low, 0.00001));",
+    "  }",
+    "  return c;",
+    "}",
     "vec3 sampleAt(vec2 uv) { return texture2D(u_image, clamp(uv, 0.0, 1.0)).rgb; }",
     "void main() {",
     "  vec3 src = sampleAt(v_uv);",
     "  vec2 t = u_texel;",
-    "  vec3 box = src;",
-    "  box += sampleAt(v_uv + vec2(-t.x, -t.y));",
-    "  box += sampleAt(v_uv + vec2(0.0, -t.y));",
-    "  box += sampleAt(v_uv + vec2(t.x, -t.y));",
-    "  box += sampleAt(v_uv + vec2(-t.x, 0.0));",
-    "  box += sampleAt(v_uv + vec2(t.x, 0.0));",
-    "  box += sampleAt(v_uv + vec2(-t.x, t.y));",
-    "  box += sampleAt(v_uv + vec2(0.0, t.y));",
-    "  box += sampleAt(v_uv + vec2(t.x, t.y));",
-    "  box *= 1.0 / 9.0;",
-    "  vec3 sharp = clamp(src + u_sharp * 1.55 * (src - box), 0.0, 1.0);",
-    "  vec2 r = t * 8.0;",
+    "  vec3 sharp = src;",
+    "  if (u_sharp != 0.0 || u_denoise > 0.0) {",
+    "    vec3 box = src;",
+    "    vec3 local = src;",
+    "    float mass = 1.0;",
+    "    for (int oy = -1; oy <= 1; oy++) {",
+    "      for (int ox = -1; ox <= 1; ox++) {",
+    "        if (ox == 0 && oy == 0) continue;",
+    "        vec3 neighbor = sampleAt(v_uv + vec2(float(ox),float(oy)) * t);",
+    "        box += neighbor;",
+    "        if (u_denoise > 0.0) {",
+    "          vec3 diff = abs(neighbor - src);",
+    "          float w = 1.0 - smoothstep(0.02, 0.13, max(diff.r,max(diff.g,diff.b)));",
+    "          local += neighbor * w;",
+    "          mass += w;",
+    "        }",
+    "      }",
+    "    }",
+    "    float amount = min(u_denoise * 1.45, 0.92) * (1.0 - smoothstep(0.22,0.72,luma(src)));",
+    "    sharp = mix(src, local/mass, amount);",
+    "    sharp = clamp(sharp + u_sharp * (1.55 - amount) * (sharp - box/9.0), 0.0, 1.0);",
+    "  }",
+    "  float clarity = 0.0;",
+    "  if (u_clarity != 0.0) {",
+    "  float radius = u_adaptive > 0.5 ? clamp(0.009 / min(t.x,t.y), 2.0, 32.0) : 8.0;",
+    "  vec2 r = t * radius;",
     "  vec3 wide = sampleAt(v_uv + vec2(r.x, 0.0));",
     "  wide += sampleAt(v_uv + vec2(-r.x, 0.0));",
     "  wide += sampleAt(v_uv + vec2(0.0, r.y));",
@@ -239,21 +278,23 @@ function buildProgram(gl) {
     "  wide += sampleAt(v_uv + vec2(r.x, -r.y));",
     "  wide += sampleAt(v_uv + vec2(-r.x, -r.y));",
     "  wide *= 0.125;",
-    "  float clarity = (luma(src) - luma(wide)) * u_clarity;",
+    "  clarity = (luma(src) - luma(wide)) * u_clarity;",
+    "  }",
     "  vec3 lin = toLinear(sharp);",
     "  float skin = skinMask(sharp);",
-    "  lin.r *= 1.0 + u_warmth * 0.42 + u_tint * 0.2;",
-    "  lin.b *= 1.0 - u_warmth * 0.4 - u_tint * 0.28;",
-    "  lin.g *= 1.0 - u_tint * 0.1;",
+    "  float protection = 1.0 - 0.6 * u_portrait * skin;",
+    "  lin.r *= 1.0 + (u_warmth * 0.42 + u_tint * 0.2) * protection;",
+    "  lin.b *= 1.0 - (u_warmth * 0.4 + u_tint * 0.28) * protection;",
+    "  lin.g *= 1.0 - u_tint * 0.1 * protection;",
     "  lin = max(lin, 0.0);",
     "  lin *= exp2(u_exposure * 1.55);",
     "  float y1 = luma(lin);",
-    "  float sh1 = smoothstep(0.55, 0.03, y1);",
+    "  float sh1 = (1.0 - smoothstep(0.03, 0.55, y1));",
     "  float hi1 = smoothstep(0.38, 0.9, y1);",
     "  lin *= exp2(u_brilliance * 0.7 * sh1);",
     "  lin *= exp2(-u_brilliance * 0.38 * hi1);",
     "  float y2 = luma(max(lin, 0.0));",
-    "  float sh2 = smoothstep(0.5, 0.04, y2);",
+    "  float sh2 = (1.0 - smoothstep(0.04, 0.5, y2));",
     "  float hi2 = smoothstep(0.42, 0.94, y2) * (1.0 - 0.5 * skin);",
     "  lin *= exp2(u_shadows * 1.15 * sh2);",
     "  lin *= exp2(u_highlights * 1.2 * hi2);",
@@ -269,9 +310,9 @@ function buildProgram(gl) {
     "  float y3 = luma(clamp(c, 0.0, 1.0));",
     "  float midW = 1.0 - smoothstep(0.2, 1.0, y3) * 0.25;",
     "  c += u_brightness * 0.34 * midW;",
-    "  c = rollOff(max(c, 0.0));",
+    "  if (u_adaptive < 0.5) c = rollOff(max(c, 0.0));",
     "  float y4 = luma(c);",
-    "  float sat = clamp(1.0 + u_saturation * 1.15, 0.0, 2.4);",
+    "  float sat = clamp(1.0 + u_saturation * 1.15 * protection, 0.0, 2.4);",
     "  c = mix(vec3(y4), c, sat);",
     "  float maxc = max(c.r, max(c.g, c.b));",
     "  float minc = min(c.r, min(c.g, c.b));",
@@ -279,7 +320,7 @@ function buildProgram(gl) {
     "  float vib = u_vibrance * (1.0 - chroma) * (1.0 - 0.7 * skin);",
     "  c = mix(vec3(luma(c)), c, clamp(1.0 + vib * 1.25, 0.0, 2.2));",
     "  c += vec3(clarity * 1.15);",
-    "  c = rollOff(max(c, 0.0));",
+    "  c = u_adaptive > 0.5 ? fitGamut(c, max(src.r, max(src.g, src.b))) : rollOff(max(c, 0.0));",
     "  if (u_mono > 0.5) c = vec3(luma(c));",
     "  vec2 p = (v_uv - 0.5) * vec2(1.0, u_aspect);",
     "  float vig = smoothstep(0.32, 0.92, length(p));",
@@ -333,7 +374,9 @@ function createCanvas2DEngine(canvas) {
   }
   function render(values, options) {
     if (!pixels) return;
-    const mono = Boolean(options && options.mono);
+    const mono = Boolean(options?.mono);
+    const adaptive = Boolean(options?.adaptive);
+    const portrait = Boolean(options?.protectSkin);
     const out = ctx.createImageData(width, height);
     const dst = out.data;
     const src = pixels;
@@ -352,6 +395,10 @@ function createCanvas2DEngine(canvas) {
     const sharp = n("선명도");
     const clarity = n("명료도");
     const vignette = n("비네트");
+    const denoise = Math.min(0.92, Math.max(0, n("노이즈 감소")) * 1.45);
+    const radius = adaptive ? Math.round(Math.max(2, Math.min(32, Math.max(width, height) * 0.009))) : 8;
+    const grade = { exposure, brilliance, highlights, shadows, contrast, brightness, black,
+      saturation, vibrance, warmth, tint, mono: mono && !adaptive, adaptive, portrait };
     const aspect = height / width;
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
@@ -359,27 +406,35 @@ function createCanvas2DEngine(canvas) {
         let r = src[i] / 255;
         let g = src[i + 1] / 255;
         let b = src[i + 2] / 255;
-        if (sharp !== 0) {
+        const baseline = luma(r, g, b);
+        const originalPeak = Math.max(r, g, b);
+        const amount = denoise * (1 - smoothstep(0.22, 0.72, baseline));
+        if (sharp !== 0 || amount > 0) {
+          const base = [r, g, b];
           const blur = neighborAverage(src, width, height, x, y, 1);
-          r = clamp01(r + sharp * 1.55 * (r - blur[0]));
-          g = clamp01(g + sharp * 1.55 * (g - blur[1]));
-          b = clamp01(b + sharp * 1.55 * (b - blur[2]));
+          const smooth = amount > 0 ? neighborAverage(src, width, height, x, y, 1, base) : base;
+          const channels = base.map((channel, c) => {
+            const mixed = channel + (smooth[c] - channel) * amount;
+            return clamp01(mixed + sharp * (1.55 - amount) * (mixed - blur[c]));
+          });
+          [r, g, b] = channels;
         }
         let cl = 0;
         if (clarity !== 0) {
-          const wide = neighborAverage(src, width, height, x, y, 8);
-          cl = (luma(r, g, b) - luma(wide[0], wide[1], wide[2])) * clarity;
+          const wide = neighborAverage(src, width, height, x, y, radius, null, adaptive);
+          cl = ((adaptive ? baseline : luma(r, g, b)) - luma(...wide)) * clarity;
         }
-        const graded = gradePixel(r, g, b, {
-          exposure: exposure, brilliance: brilliance, highlights: highlights, shadows: shadows,
-          contrast: contrast, brightness: brightness, black: black, saturation: saturation,
-          vibrance: vibrance, warmth: warmth, tint: tint, mono: mono,
-        });
+        const graded = gradePixel(r, g, b, grade);
         r = graded[0] + cl * 1.15;
         g = graded[1] + cl * 1.15;
         b = graded[2] + cl * 1.15;
-        const px = (x / width - 0.5);
-        const py = (y / height - 0.5) * aspect;
+        if (adaptive) {
+          [r, g, b] = fitGamut(r, g, b, originalPeak);
+          if (mono) r = g = b = luma(r, g, b);
+        }
+        const pixelOffset = adaptive ? 0.5 : 0;
+        const px = ((x + pixelOffset) / width - 0.5);
+        const py = ((y + pixelOffset) / height - 0.5) * aspect;
         const vig = smoothstep(0.32, 0.92, Math.sqrt(px * px + py * py));
         const vm = 1 - vignette * 0.78 * vig;
         dst[i] = Math.round(clamp01(r * vm) * 255);
@@ -404,20 +459,24 @@ function createCanvas2DEngine(canvas) {
   return { kind: "2d", maxTexture: 4096, resize: resize, setSource: setSource, render: render, toBlob: toBlob, copyFrame: copyFrame };
 }
 
-function neighborAverage(src, width, height, x, y, radius) {
+function neighborAverage(src, width, height, x, y, radius, center, skipCenter) {
   let r = 0;
   let g = 0;
   let b = 0;
   let count = 0;
   for (let oy = -1; oy <= 1; oy += 1) {
     for (let ox = -1; ox <= 1; ox += 1) {
+      if (skipCenter && ox === 0 && oy === 0) continue;
       const sx = Math.max(0, Math.min(width - 1, x + ox * radius));
       const sy = Math.max(0, Math.min(height - 1, y + oy * radius));
       const i = (sy * width + sx) * 4;
-      r += src[i];
-      g += src[i + 1];
-      b += src[i + 2];
-      count += 1;
+      const diff = center ? Math.max(Math.abs(src[i] / 255 - center[0]),
+        Math.abs(src[i + 1] / 255 - center[1]), Math.abs(src[i + 2] / 255 - center[2])) : 0;
+      const weight = center ? 1 - smoothstep(0.02, 0.13, diff) : 1;
+      r += src[i] * weight;
+      g += src[i + 1] * weight;
+      b += src[i + 2] * weight;
+      count += weight;
     }
   }
   return [r / count / 255, g / count / 255, b / count / 255];
@@ -428,9 +487,10 @@ function gradePixel(r, g, b, u) {
   let lr = Math.pow(Math.max(r, 0), 2.2);
   let lg = Math.pow(Math.max(g, 0), 2.2);
   let lb = Math.pow(Math.max(b, 0), 2.2);
-  lr *= 1 + u.warmth * 0.42 + u.tint * 0.2;
-  lb *= 1 - u.warmth * 0.4 - u.tint * 0.28;
-  lg *= 1 - u.tint * 0.1;
+  const protection = 1 - (u.portrait ? 0.6 * skin : 0);
+  lr *= 1 + (u.warmth * 0.42 + u.tint * 0.2) * protection;
+  lb *= 1 - (u.warmth * 0.4 + u.tint * 0.28) * protection;
+  lg *= 1 - u.tint * 0.1 * protection;
   lr = Math.max(lr, 0);
   lg = Math.max(lg, 0);
   lb = Math.max(lb, 0);
@@ -477,12 +537,9 @@ function gradePixel(r, g, b, u) {
   cr += add;
   cg += add;
   cb += add;
-  const rolled = rollOff(Math.max(cr, 0), Math.max(cg, 0), Math.max(cb, 0));
-  cr = rolled[0];
-  cg = rolled[1];
-  cb = rolled[2];
+  if (!u.adaptive) [cr, cg, cb] = rollOff(Math.max(cr, 0), Math.max(cg, 0), Math.max(cb, 0));
   const y4 = luma(cr, cg, cb);
-  const sat = Math.max(0, Math.min(2.4, 1 + u.saturation * 1.15));
+  const sat = Math.max(0, Math.min(2.4, 1 + u.saturation * 1.15 * protection));
   cr = y4 + (cr - y4) * sat;
   cg = y4 + (cg - y4) * sat;
   cb = y4 + (cb - y4) * sat;
@@ -500,6 +557,25 @@ function gradePixel(r, g, b, u) {
     return [y6, y6, y6];
   }
   return [cr, cg, cb];
+}
+
+function fitGamut(r, g, b, originalPeak) {
+  const peak = Math.max(r, g, b);
+  if (peak > Math.max(0.84, originalPeak)) {
+    const knee = Math.max(0.84, Math.min(0.982, originalPeak));
+    const headroom = 0.992 - knee;
+    const excess = peak - knee;
+    const compressed = knee + headroom * excess / (headroom + excess);
+    const gain = Math.max(originalPeak, compressed) / peak;
+    r *= gain;
+    g *= gain;
+    b *= gain;
+  }
+  const low = Math.min(r, g, b);
+  if (low >= 0) return [r, g, b];
+  const y = Math.max(0, luma(r, g, b));
+  const chroma = y / Math.max(y - low, 0.00001);
+  return [y + (r - y) * chroma, y + (g - y) * chroma, y + (b - y) * chroma];
 }
 
 function rollOff(r, g, b) {

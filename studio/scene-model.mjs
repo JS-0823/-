@@ -1,0 +1,178 @@
+import { SCENE_PROTOTYPES } from "./scene-prototypes.mjs";
+
+const CLIP = "Xenova/clip-vit-base-patch32";
+const YOLOS = "Xenova/yolos-tiny";
+export const SCENE_MODEL_OPTIONS = {
+  clip: { revision: "6b7c523703ae26e39be4b03774966f8571c7f523", dtype: "q8" },
+  person: { revision: "4c9a10a995f309a4183e74e0f5e9963418e7462d", dtype: "q8" },
+};
+
+export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjection, RawImage, pipeline }, options) {
+  let visionLoad;
+  let detectorLoad;
+  const prototypes = Object.fromEntries(Object.entries(SCENE_PROTOTYPES).map(([name, encoded]) => {
+    const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+    const vector = new DataView(bytes.buffer);
+    return [name, Float32Array.from({ length: bytes.length / 2 }, (_, i) => vector.getInt16(i * 2, true) / 4096)];
+  }));
+
+  function vision() {
+    if (!visionLoad) {
+      visionLoad = (async () => {
+        const config = { ...options, ...SCENE_MODEL_OPTIONS.clip };
+        const processor = await AutoProcessor.from_pretrained(CLIP, config);
+        const model = await CLIPVisionModelWithProjection.from_pretrained(CLIP, config);
+        return { processor, model };
+      })().catch(error => { visionLoad = null; throw error; });
+    }
+    return visionLoad;
+  }
+
+  function detector() {
+    if (!detectorLoad) {
+      detectorLoad = pipeline("object-detection", YOLOS, { ...options, ...SCENE_MODEL_OPTIONS.person })
+        .then(model => {
+          // Bound the detector's attention matrix on panoramas and high-resolution photos.
+          model.processor.image_processor.size = { shortest_edge: 320, longest_edge: 480 };
+          return model;
+        })
+        .catch(error => { detectorLoad = null; throw error; });
+    }
+    return detectorLoad;
+  }
+
+  async function embed(raw) {
+    const { model, processor } = await vision();
+    const { image_embeds } = await model(await processor(raw));
+    return normalized(image_embeds.data);
+  }
+
+  async function describe(raw, superseded = () => false) {
+    const padded = await letterbox(raw, RawImage);
+    const full = await embed(padded);
+    if (superseded()) return null;
+    const aspect = Math.min(raw.width, raw.height) / Math.max(raw.width, raw.height);
+    const center = aspect < 0.91 ? await embed(raw) : full;
+    const scores = {};
+    for (const [name, reference] of Object.entries(prototypes)) {
+      scores[name] = dot(full, reference) * 0.75 + dot(center, reference) * 0.25;
+    }
+    if (superseded()) return null;
+
+    let person = null;
+    let partial = false;
+    try {
+      const detect = await detector();
+      if (superseded()) return null;
+      const rows = await detect(raw, { threshold: 0.60, percentage: true });
+      if (superseded()) return null;
+      person = await verifyPerson(raw, rows, scores, embed, prototypes, superseded);
+    } catch (error) {
+      partial = true;
+      console.warn("Local person detection unavailable", error);
+    }
+    return { ...chooseScene(scores, person, partial), personArea: person?.area || 0, partial };
+  }
+
+  return describe;
+}
+
+async function letterbox(raw, RawImage) {
+  const edge = 224;
+  const scale = edge / Math.max(raw.width, raw.height);
+  const width = Math.max(1, Math.round(raw.width * scale));
+  const height = Math.max(1, Math.round(raw.height * scale));
+  const resized = (await raw.resize(width, height)).rgb();
+  if (width === edge && height === edge) return resized;
+  const pixels = new Uint8ClampedArray(edge * edge * 3);
+  for (let i = 0; i < pixels.length; i += 3) pixels.set([123, 117, 104], i);
+  const x = Math.floor((edge - width) / 2);
+  const y = Math.floor((edge - height) / 2);
+  for (let row = 0; row < height; row++) {
+    pixels.set(resized.data.subarray(row * width * 3, (row + 1) * width * 3), ((row + y) * edge + x) * 3);
+  }
+  return new RawImage(pixels, edge, edge, 3);
+}
+
+function normalized(vector) {
+  const norm = Math.hypot(...vector);
+  return Float32Array.from(vector, value => value / norm);
+}
+
+function dot(a, b) {
+  let value = 0;
+  for (let i = 0; i < a.length; i++) value += a[i] * b[i];
+  return value;
+}
+
+async function verifyPerson(raw, detections, scores, embed, prototypes, superseded) {
+  const boxes = detections.filter(row => row.label === "person").sort((a, b) => b.score - a.score);
+  // A confident, large box is sufficient. Tiny figures and ambiguous night
+  // lights get a separate check on a crop of the original scene.
+  const verified = [];
+  for (const { score, box } of boxes) {
+    if (verified.length >= 3) break;
+    if (superseded()) break;
+    const width = box.xmax - box.xmin;
+    const height = box.ymax - box.ymin;
+    const area = width * height;
+    if (area >= 0.035 && score >= 0.84) {
+      return { area };
+    }
+    if (height < 0.018 || area < 0.0002) continue;
+    if (verified.some(existing => Math.abs(existing.xmin - box.xmin) < width * 0.55 &&
+        Math.abs(existing.ymin - box.ymin) < height * 0.55)) continue;
+    verified.push(box);
+    const x = raw.width;
+    const y = raw.height;
+    const crop = await raw.crop([
+      Math.floor((box.xmin - width * 0.45) * x),
+      Math.floor((box.ymin - height * 0.25) * y),
+      Math.ceil((box.xmax + width * 0.45) * x),
+      Math.ceil((box.ymax + height * 0.25) * y),
+    ]);
+    const image = await embed(crop);
+    const evidence = dot(image, prototypes.personCrop) - dot(image, prototypes.backgroundCrop);
+    const minimum = scores.실내 > scores.풍경 && area < 0.003 ? 0.030 : 0.016;
+    if (evidence > minimum || evidence > 0.004 && score > 0.95 && scores.인물 > 0.23) return { area };
+  }
+  return null;
+}
+
+const RELATED = {
+  음식: [["실내", 0.040, 0.226]],
+  인물: [["음식", 0.024, 0.203], ["실내", 0.028, 0.212]],
+  풍경: [["노을", 0.027, 0.236]],
+  바다: [["노을", 0.027, 0.222], ["여행", 0.015, 0.235]],
+  노을: [["바다", 0.054, 0.222], ["풍경", 0.032, 0.229]],
+  야경: [["건축물", 0.052, 0.226]],
+  건축물: [["야경", 0.012, 0.235]],
+  실내: [["음식", 0.020, 0.199]],
+  여행: [["건축물", 0.064, 0.218], ["풍경", 0.027, 0.227]],
+};
+
+export function chooseScene(scores, person, partial = false) {
+  const ranked = Object.entries(scores).filter(([key]) => key !== "personCrop" && key !== "backgroundCrop")
+    .sort((a, b) => b[1] - a[1]);
+  const [first, score] = ranked[0];
+  // Similarities are relative measurements. A close tie with "other" does
+  // not justify a subject-specific correction.
+  let scene = first !== "기타" && score >= 0.213 && score >= scores.기타 + 0.006 ? first : null;
+  if (scene === "인물" && !person && !partial) {
+    const [next, value] = ranked[1];
+    scene = next !== "기타" && value > 0.227 && score - value < 0.024 ? next : null;
+  }
+  if (!scene && person?.area > 0.047) scene = "인물";
+  if (scene === "실내" && person && scores.음식 >= 0.200 &&
+      scores.음식 >= scores.실내 - 0.010) scene = "음식";
+  if (scene === "건축물" && scores.야경 >= 0.235 &&
+      scores.야경 >= scores.건축물 - 0.010) scene = "야경";
+  const scenes = scene ? [scene] : [];
+  if (person && scene !== "인물") scenes.push("인물");
+  for (const [label, gap, min] of RELATED[scene] || []) {
+    if (scenes.length >= 3) break;
+    if (scene === "실내" && label === "음식" && !person) continue;
+    if (scores[label] >= min && scores[label] >= scores[scene] - gap) scenes.push(label);
+  }
+  return { scene, scenes };
+}
