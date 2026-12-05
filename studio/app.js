@@ -246,7 +246,8 @@ async function loadFile(file) {
     diagnosisEl.insertAdjacentHTML("afterbegin",'<span class="chip">기기 내 AI 분석 중…</span>');
     recognizeLocalScene(preview).then(scene=>{
       if(state.preview!==preview||state.diag!==currentDiag)return;
-      currentDiag.scene=scene;
+      currentDiag.scene=scene.scene;
+      currentDiag.scenes=scene.scenes;
       currentDiag.labels=diagnosisLabels(currentDiag);
       renderDiagnosis();renderCandidates();
     }).catch(()=>{
