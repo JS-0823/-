@@ -40,7 +40,7 @@ export default {async fetch(req,env){
  const reserved=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 RETURNING used").bind(day).first();
  if(!reserved)return json({error:"사용량 기록 실패"},503);
  const payload=new FormData();
- payload.append("prompt",styles[style]+" Preserve original people, facial features, clothing, pose, composition and background.");
+ payload.append("prompt","Edit the supplied reference photograph, rather than inventing a new scene. Keep exactly the same people, their individual facial geometry, apparent age, expressions, gaze, eyewear, hairstyles, clothing, body proportions, hand gestures and positions. Preserve camera viewpoint, framing, background objects and spatial relationships. Keep hands anatomically plausible and avoid duplicated or missing people, limbs or objects. Change only the rendering medium and its characteristic lighting, texture and palette. "+styles[style]+" Maintain recognizable individual likeness and fine facial details; do not beautify, reshape faces or add invented details.");
  payload.append("input_image_0",file);payload.append("width",String(w));payload.append("height",String(h));
  const p=new Response(payload);
  const result=await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b",{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
