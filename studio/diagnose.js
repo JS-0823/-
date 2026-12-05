@@ -29,7 +29,7 @@ SCENE_ADJUST.travelMood=[-5,0,10,5,4,0,6];
 SCENE_ADJUST.travelBright=[-8,0,8,0,3,0,10];
 SCENE_ADJUST.travelClear=[5,3,12,0,10,6,5];
 const FAMILY_LABEL = {
-travelMood:"감성 여행",travelBright:"밝은 여행",travelClear:"선명한 여행",safeBright:"밝고 부드럽게",safeClear:"깔끔하고 선명하게",
+travelMood:"감성 여행",travelBright:"밝은 여행",travelClear:"선명한 여행",safeBright:"밝고 부드럽게",safeClear:"깔끔하고 선명하게",safeWarm:"은은하고 따뜻하게",
 "portraitSoft":"부드러운 인물",
 "portraitBright":"화사한 인물",
 "landNatural":"선명한 풍경",
@@ -193,9 +193,9 @@ function diagnosePixels(width, height, rgba) {
 
 function diagnosisLabels(d) {
   const labels = [];
-  if (d.scenes) for(const scene of d.scenes) if(scene!==d.scene && labels.length<3) labels.push(scene);
-  if (d.scene && !["노을","인물"].includes(d.scene)) labels.push(d.scene);
-  function add(flag, text) { if (flag && labels.length < 4) labels.push(text); }
+  if(d.scene) labels.push(d.scene==="노을"?"노을 하늘":d.scene);
+  if(d.scenes) for(const scene of d.scenes) if(scene!==d.scene && labels.length<3 && !labels.includes(scene)) labels.push(scene);
+  function add(flag, text) { if (flag && labels.length < 5 && !labels.includes(text)) labels.push(text); }
   add(d.night, "야간");
   add(d.backlight, "역광");
   add(d.scene === "노을", "노을 하늘");
@@ -274,8 +274,8 @@ function recommendCandidates(diag, counts) {
 }
 
 function familyScores(d) {
-  if(d.scenes?.includes("인물") && d.scene==="여행") return [["travelMood",110],["portraitBright",100],["travelClear",90]];
-  if(!d.scene) return [["safeBright",100],["safeClear",90]];
+  if(d.scenes?.includes("인물") && ["여행","풍경","바다","건축물"].includes(d.scene)) return [["travelMood",110],["portraitBright",100],["travelClear",90]];
+  if(!d.scene) return [["safeBright",100],["safeClear",90],["safeWarm",80]];
   if (SCENE_STYLES[d.scene]) return SCENE_STYLES[d.scene].map((row,i)=>[row[0],110-i*10]);
   if (d.scene === "음식") return [["음식",110],["음식청량",100],["음식온기",90]];
   const scores = [];
@@ -314,92 +314,33 @@ function neutralValues(d) {
   return roundAdjust(v);
 }
 
-function familyValues(id, d) {
-  const v = emptyAdjust();
-  if (id==="safeBright" || id==="safeClear") { Object.assign(v,neutralValues(d)); v["그림자"]=Math.max(v["그림자"],d.backlight?24:8); v["밝기"]=id==="safeBright"?8:3; v["대비"]=id==="safeBright"?-6:4; v["선명도"]=id==="safeClear"?8:0; return roundAdjust(v); }
-  if (SCENE_ADJUST[id]) {
-    Object.assign(v, neutralValues(d));
-    const keys=["대비","채도","생동감","따뜻함","선명도","명료도","밝기"];
-    SCENE_ADJUST[id].forEach((n,i)=>{v[keys[i]]+=n;});
-    if(d.scene==="야경"){v["노이즈 감소"]=id==="nightSoft"?24:16;v["하이라이트"]=Math.min(v["하이라이트"],-35);}
-    if(d.backlight && (d.scene==="여행" || d.scenes?.includes("인물"))) {v["그림자"]=Math.max(v["그림자"],24);v["하이라이트"]=Math.min(v["하이라이트"],-18);}
-    return roundAdjust(v);
-  }
-  if (id === "필름") {
-    v["대비"] = d.std > 0.25 ? -28 : -18;
-    v["블랙포인트"] = d.shCrush > 0.1 ? -12 : -20;
-    v["하이라이트"] = clampNum(d.hiClip > 0.05 ? -38 : -26, -40, -20);
-    v["그림자"] = clampNum(18 + (d.mean < 0.4 ? 8 : 0) + (d.shCrush > 0.08 ? 4 : 0), 15, 30);
-    v["채도"] = -14;
-    v["따뜻함"] = clampNum(18 - Math.round(Math.max(0, d.rb) * 40), 10, 25);
-    v["비네트"] = 16;
-    v["노출"] = softExposure(d, 8);
-  } else if (id === "시네마틱") {
-    v["노출"] = clampNum(-10 + softExposure(d, 6), -22, 4);
-    v["하이라이트"] = clampNum(-45 - (d.hiClip > 0.06 ? 16 : 0), -70, -30);
-    v["대비"] = 20;
-    v["블랙포인트"] = 10;
-    v["생동감"] = 20;
-    v["비네트"] = 20;
-    v["그림자"] = clampNum(d.mean < 0.4 || d.shCrush > 0.08 ? 18 : 6, 0, 28);
-    v["따뜻함"] = clampNum(-Math.round(d.rb * 35), -8, 8);
-    v["색조"] = clampNum(Math.round(d.gm * 30), -8, 8);
-  } else if (id === "청량") {
-    v["밝기"] = clampNum(12 + (d.mean < 0.45 ? 10 : 0), 0, 28);
-    v["따뜻함"] = clampNum(-28 + (d.rb < 0 ? -6 : 0), -45, -12);
-    v["색조"] = clampNum(-32 + (d.gm > 0.04 ? -8 : 0), -50, -12);
-    v["생동감"] = 18;
-    v["하이라이트"] = clampNum(d.hiClip > 0.04 ? -36 : -16, -50, 0);
-    v["그림자"] = clampNum(d.shCrush > 0.05 ? 22 : 10, 0, 30);
-    v["노출"] = softExposure(d, 10);
-  } else if (id === "노을") {
-    v["따뜻함"] = clampNum(42 - Math.round(Math.max(0, d.rb - 0.05) * 30), 22, 60);
-    v["색조"] = 16;
-    v["하이라이트"] = clampNum(-28 - (d.hiClip > 0.05 ? 18 : 0), -60, -16);
-    v["그림자"] = clampNum(16 + (d.shCrush > 0.06 ? 12 : 0), 8, 36);
-    v["생동감"] = 22;
-    v["대비"] = -8;
-    v["노출"] = softExposure(d, 6);
-  } else if (id === "야경") {
-    v["노출"] = clampNum(d.median < 0.12 ? 4 : -2, -10, 8);
-    v["하이라이트"] = clampNum(-50 - (d.hiClip > 0.02 ? 14 : 0), -80, -30);
-    v["그림자"] = clampNum(d.shCrush > 0.2 ? 14 : 6, 0, 18);
-    v["대비"] = 16;
-    v["생동감"] = 8;
-    v["비네트"] = 18;
-    v["따뜻함"] = clampNum(-Math.round(d.rb * 30), -12, 12);
-    v["색조"] = clampNum(Math.round(d.gm * 24), -12, 12);
-  } else if (id === "인물") {
-    v["노출"] = softExposure(d, 8);
-    v["하이라이트"] = clampNum(d.hiClip > 0.03 ? -28 : -12, -40, 0);
-    v["그림자"] = clampNum(14 + (d.shCrush > 0.05 ? 10 : 0), 8, 28);
-    v["대비"] = -8;
-    v["채도"] = -8;
-    v["생동감"] = clampNum(d.sat > 0.45 ? -6 : 6, -10, 10);
-    v["따뜻함"] = clampNum(8 - Math.round(d.rb * 25), -4, 16);
-    v["선명도"] = -8;
-    v["명료도"] = -6;
-    v["밝기"] = 6;
-  } else if (id === "음식청량" || id === "음식온기") {
-    Object.assign(v, neutralValues(d));
-    v["생동감"] = id === "음식청량" ? 14 : 18;
-    v["채도"] = 3;
-    v["따뜻함"] = clampNum(-d.rb * 55 + (id === "음식온기" ? 15 : -3), -20, 20);
-    v["선명도"] = 10;
-    v["명료도"] = 6;
-    v["하이라이트"] = Math.min(v["하이라이트"], -12);
-  } else if (id === "음식") {
-    v["생동감"] = clampNum(28 - (d.sat > 0.6 ? 10 : 0), 12, 36);
-    v["채도"] = 8;
-    v["따뜻함"] = clampNum(18 - Math.round(Math.max(0, d.rb) * 20), 6, 28);
-    v["대비"] = 10;
-    v["선명도"] = 12;
-    v["명료도"] = 10;
-    v["하이라이트"] = clampNum(d.hiClip > 0.04 ? -24 : -8, -36, 0);
-    v["그림자"] = clampNum(d.shCrush > 0.05 ? 16 : 6, 0, 22);
-    v["노출"] = softExposure(d, 8);
-  }
-  return roundAdjust(v);
+// Distinct creative looks, applied on top of exposure and white-balance correction.
+const LOOKS_V18={
+"safeBright":[-10,-3,8,0,0,-4,12],"safeClear":[12,3,12,-4,12,10,3],"safeWarm":[-8,-6,6,15,2,-4,5],
+"음식":[12,8,24,7,12,8,3],"음식청량":[5,-3,10,-10,10,5,10],"음식온기":[-8,2,14,20,4,-3,5],
+"인물":[-8,-5,6,4,-4,-5,7],"portraitSoft":[-20,-10,3,9,-10,-12,5],"portraitBright":[-5,2,13,-3,0,-2,16],
+"청량":[4,3,20,-16,8,5,12],"landNatural":[18,5,18,0,18,14,0],"landSoft":[-12,-8,8,13,2,-5,5],
+"seaClear":[4,2,18,-10,8,5,12],"seaBlue":[16,7,24,-22,12,10,0],"seaSoft":[-14,-6,8,-3,0,-6,7],
+"노을":[4,5,20,25,5,3,0],"sunSoft":[-14,-4,8,10,0,-6,5],"sunRich":[18,8,25,32,8,10,-4],
+"야경":[10,0,12,0,8,5,0],"nightClear":[18,3,15,-8,14,10,0],"nightSoft":[-10,-6,6,8,0,-5,3],
+"archClear":[18,0,6,-3,18,16,0],"archNeutral":[4,-5,5,0,8,4,9],"archMood":[-10,-10,5,15,5,-3,3],
+"petClear":[12,3,14,0,16,10,3],"petSoft":[-14,-6,6,2,0,-8,9],"petWarm":[2,2,10,18,6,2,4],
+"plantFresh":[6,4,22,-8,8,5,9],"plantClear":[18,5,16,0,16,12,0],"plantSoft":[-12,-6,8,12,0,-5,5],
+"roomClear":[6,-5,6,-8,10,6,5],"roomBright":[-8,0,10,0,4,0,16],"roomWarm":[-12,-3,8,20,2,-4,5],
+"travelMood":[-12,-7,10,14,2,-4,5],"travelBright":[-6,2,15,-7,4,0,16],"travelClear":[16,5,20,-2,15,12,2]
+};
+function familyValues(id,d){
+ const v=neutralValues(d), look=LOOKS_V18[id]||LOOKS_V18.safeBright;
+ const keys=["대비","채도","생동감","따뜻함","선명도","명료도","밝기"];
+ keys.forEach((k,i)=>v[k]+=look[i]);
+ const person=d.scene==="인물"||d.scenes?.includes("인물");
+ const night=d.night||d.scene==="야경";
+ if(d.sat>.5){v["채도"]=Math.min(v["채도"],4);v["생동감"]=Math.min(v["생동감"],14);}
+ if(d.hiClip>.04||d.backlight){v["하이라이트"]=Math.min(v["하이라이트"],-22);v["밝기"]=Math.min(v["밝기"],12);}
+ if(d.backlight){v["그림자"]=Math.max(v["그림자"],person?32:24);v["대비"]=Math.min(v["대비"],8);}
+ if(person){v["선명도"]=Math.min(v["선명도"],8);v["명료도"]=Math.min(v["명료도"],5);v["채도"]=Math.min(v["채도"],5);}
+ if(night){v["노이즈 감소"]=id==="nightSoft"?28:18;v["하이라이트"]=Math.min(v["하이라이트"],-35);v["밝기"]=Math.min(v["밝기"],5);}
+ return roundAdjust(v);
 }
 
 function softExposure(d, cap) {
@@ -436,11 +377,17 @@ async function recognizeLocalScene(canvas) {
   }).catch(e=>{scenePipeline=null;throw e;});
   const classify=await scenePipeline;
   const labels={"a photograph of food or a meal on a dining table":"음식","a portrait photograph of a person or group of people":"인물","an outdoor landscape with mountains or countryside":"풍경","an ocean beach or seascape":"바다","a sunset sky over a landscape":"노을","a city or outdoor scene at night":"야경","a building or architecture":"건축물","a pet or animal":"동물","flowers or plants":"식물","an indoor room or interior":"실내","a tourist travel photograph at a landmark monument or theme park":"여행","an unrelated object or other scene":"기타"};
-  const rows=await classify(canvas.toDataURL("image/jpeg",0.85),Object.keys(labels));
+  const input=canvas.toDataURL("image/jpeg",0.85);
+  const rows=await classify(input,Object.keys(labels));
   const best=rows[0];
-  if(!best || best.score<0.23 || labels[best.label]==="기타") return {scene:null,scenes:[]};
+  if(!best) return {scene:null,scenes:[]};
   const scenes=[...new Set(rows.filter(r=>r.score>=0.12 && r.score>=best.score*0.45 && labels[r.label]!=="기타").map(r=>labels[r.label]))].slice(0,3);
-  let scene=labels[best.label];
+  let scene=best.score>=0.23 && labels[best.label]!=="기타"?labels[best.label]:null;
+  // Independent presence check: a small person need not win the scene classification.
+  if(!scenes.includes("인물")) {
+    try {const positive="a photograph containing at least one visible human person, even small in the background"; const negative="a photograph with no visible human person"; const p=await classify(input,[positive,negative]); if(p.find(r=>r.label===positive)?.score>=0.82) scenes.push("인물");} catch(e){console.warn("Local presence check failed",e);}
+  }
+  if(!scene && scenes.includes("인물")) scene="인물";
   if(scenes.includes("여행") && scenes.includes("인물")) scene="여행";
-  return {scene,scenes};
+  return {scene,scenes:scene?[scene,...scenes.filter(x=>x!==scene)].slice(0,3):[]};
 }
