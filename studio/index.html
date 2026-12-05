@@ -35,22 +35,37 @@
         <div id="handle" class="handle" hidden></div>
       </div>
       <p id="holdhint" class="hint" hidden>누르고 있으면 보정 전을 보여 줘요.</p>
-      <div id="chips" class="chips" role="radiogroup" aria-label="룩" hidden></div>
+      <div id="diagnosis" class="chips diag" aria-label="사진 진단" hidden></div>
+      <div id="candidates" class="cand-row" hidden></div>
+      <div id="cand-actions" class="cand-actions" hidden>
+        <button type="button" id="fav" class="btn">☆ 취향으로 저장</button>
+        <button type="button" id="pref-reset" class="btn">취향 초기화</button>
+      </div>
+      <form id="fav-form" class="fav-form" hidden>
+        <input id="fav-name" type="text" maxlength="16" placeholder="이름" autocomplete="off" />
+        <button type="submit" class="btn primary">추가</button>
+      </form>
       <div id="tools" class="tools" hidden>
         <label class="strength">강도 <output id="strength-out">100</output>%
           <input id="strength" type="range" min="0" max="100" value="100" />
         </label>
         <button type="button" id="split" class="btn" aria-pressed="false">나누어 보기</button>
       </div>
+      <details id="more-styles" class="panel" hidden>
+        <summary>더 많은 스타일</summary>
+        <div id="chips" class="chips" role="radiogroup" aria-label="룩"></div>
+      </details>
       <details id="details" class="panel" hidden>
         <summary>세부 조정</summary>
         <div id="sliders"></div>
         <button type="button" id="reset" class="btn">초기화</button>
       </details>
-      <section id="recipe-box" class="panel" hidden>
-        <h2>사진 앱에 넣을 값</h2>
-        <p id="recipe" class="recipe">조정 없음</p>
+      <section id="recipe-box" class="panel card" hidden>
+        <h2>사진앱 입력용 값</h2>
+        <ul id="recipe" class="recipe"></ul>
+        <p class="hint">사진앱 결과는 조금 다를 수 있어요. 가장 정확한 건 여기서 저장하기예요.</p>
         <button type="button" id="copy" class="btn">값 복사</button>
+        <button type="button" id="card-save" class="btn">카드 이미지로 저장</button>
       </section>
       <div id="save-row" class="save-row" hidden>
         <button type="button" id="save" class="btn primary">저장</button>
@@ -59,6 +74,7 @@
       <p id="message" class="msg" role="status"></p>
     </main>
     <script src="./presets.js"></script>
+    <script src="./diagnose.js"></script>
     <script src="./engine.js"></script>
     <script src="./app.js"></script>
   </body>

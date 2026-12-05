@@ -1,9 +1,10 @@
-const CACHE = "studio-v1";
+const CACHE = "studio-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./presets.js",
+  "./diagnose.js",
   "./engine.js",
   "./app.js",
   "./manifest.json",

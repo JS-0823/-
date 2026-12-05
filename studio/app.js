@@ -2,6 +2,7 @@
 
 const PREVIEW_EDGE = 1600;
 const EXPORT_EDGE = 4096;
+const TASTE_KEY = "studio-taste-v1";
 
 const stageEl = document.getElementById("stage");
 const viewEl = document.getElementById("view");
@@ -10,6 +11,15 @@ const handleEl = document.getElementById("handle");
 const fileEl = document.getElementById("file");
 const statusEl = document.getElementById("status");
 const holdHintEl = document.getElementById("holdhint");
+const diagnosisEl = document.getElementById("diagnosis");
+const candidatesEl = document.getElementById("candidates");
+const candActionsEl = document.getElementById("cand-actions");
+const favBtn = document.getElementById("fav");
+const prefResetBtn = document.getElementById("pref-reset");
+const favForm = document.getElementById("fav-form");
+const favNameEl = document.getElementById("fav-name");
+const moreStylesEl = document.getElementById("more-styles");
+const cardSaveBtn = document.getElementById("card-save");
 const chipsEl = document.getElementById("chips");
 const toolsEl = document.getElementById("tools");
 const strengthEl = document.getElementById("strength");
@@ -40,6 +50,9 @@ const state = {
   preview: null,
   full: null,
   exporting: false,
+  diag: null,
+  family: "",
+  candidates: [],
 };
 
 buildChips();
@@ -70,11 +83,35 @@ resetBtn.addEventListener("click", function () {
   state.strength = 100;
   strengthEl.value = "100";
   strengthOut.textContent = "100";
-  if (state.chip === "자동" && state.preview) state.base = analyzeCanvas(state.preview);
+  if (state.applied) {
+    state.base = Object.assign(blankValues(), state.applied.values);
+    state.filter = state.applied.filter || "";
+  } else if (state.chip === "자동" && state.preview) state.base = analyzeCanvas(state.preview);
   else if (state.chip && STUDIO_LOOKS[state.chip]) applyLook(state.chip, false);
   else state.base = blankValues();
   scheduleRender();
 });
+
+favBtn.addEventListener("click", function () {
+  favForm.hidden = false;
+  favNameEl.value = nextFavoriteName();
+  favNameEl.focus();
+});
+
+favForm.addEventListener("submit", function (event) {
+  event.preventDefault();
+  saveFavorite(favNameEl.value);
+  favForm.hidden = true;
+});
+
+prefResetBtn.addEventListener("click", function () {
+  localStorage.removeItem(TASTE_KEY);
+  favForm.hidden = true;
+  if (state.preview) renderCandidates();
+  setMessage("취향 기록을 지웠어요.");
+});
+
+cardSaveBtn.addEventListener("click", function () { saveCardImage(); });
 
 copyBtn.addEventListener("click", function () {
   const text = recipeText(effectiveValues(), state.filter);
@@ -180,9 +217,14 @@ async function loadFile(file) {
     origEl.height = preview.height;
     origEl.getContext("2d").drawImage(preview, 0, 0, preview.width, preview.height);
     engine.setSource(preview);
+    state.diag = diagnoseCanvas(preview);
+    state.family = "";
+    state.applied = null;
+    renderDiagnosis();
+    renderCandidates();
     markChips();
     scheduleRender();
-    statusEl.textContent = "룩을 고르거나 세부 조정으로 값을 바꿔 보세요.";
+    statusEl.textContent = "진단에 맞춰 후보를 골랐어요. 누르면 미리보기에 적용돼요.";
   } catch (e) {
     statusEl.textContent = "이미지를 열지 못했어요. JPG나 PNG로 다시 골라 주세요.";
   }
@@ -191,8 +233,11 @@ async function loadFile(file) {
 function reveal() {
   stageEl.hidden = false;
   holdHintEl.hidden = false;
-  chipsEl.hidden = false;
+  diagnosisEl.hidden = false;
+  candidatesEl.hidden = false;
+  candActionsEl.hidden = false;
   toolsEl.hidden = false;
+  moreStylesEl.hidden = false;
   detailsEl.hidden = false;
   recipeBox.hidden = false;
   saveRow.hidden = false;
@@ -231,7 +276,7 @@ function layoutStage(width, height) {
   const parent = stageEl.parentElement.clientWidth || 360;
   let cssW = parent;
   let cssH = cssW * (height / width);
-  const maxH = Math.min(window.innerHeight * 0.42, 420);
+  const maxH = Math.min(window.innerHeight * 0.3, 280);
   if (cssH > maxH) {
     cssH = maxH;
     cssW = cssH * (width / height);
@@ -286,12 +331,17 @@ function selectChip(id) {
   state.strength = 100;
   strengthEl.value = "100";
   strengthOut.textContent = "100";
+  state.family = "";
+  clearCandidateMark();
   if (id === "자동") {
     state.chip = "자동";
     state.filter = "";
     state.base = state.preview ? analyzeCanvas(state.preview) : blankValues();
+    state.applied = { values: Object.assign(blankValues(), state.base), filter: "" };
   } else {
     applyLook(id, true);
+    state.applied = { values: Object.assign(blankValues(), state.base), filter: state.filter };
+    bumpFamily(styleFamilyForLook(id));
   }
   markChips();
   scheduleRender();
@@ -358,18 +408,32 @@ function paintSliders() {
 }
 
 function paintRecipe() {
-  recipeEl.textContent = recipeText(effectiveValues(), state.filter);
+  const values = effectiveValues();
+  const rows = cardRows(values, state.filter);
+  if (!rows.length) {
+    recipeEl.innerHTML = "<li><span class=\"k\">조정 없음</span><span class=\"v\">0</span></li>";
+    return;
+  }
+  recipeEl.innerHTML = rows.map(function (row) {
+    return "<li><span class=\"k\">" + row.key + "</span><span class=\"v\">" + row.value + "</span></li>";
+  }).join("");
+}
+
+function cardRows(values, filter) {
+  const rows = [];
+  for (let i = 0; i < CARD_ORDER.length; i += 1) {
+    const key = CARD_ORDER[i];
+    const n = values[key] || 0;
+    if (n) rows.push({ key: key, value: formatNumber(n) });
+  }
+  if (filter) rows.push({ key: "필터", value: filter });
+  return rows;
 }
 
 function recipeText(values, filter) {
-  const parts = [];
-  for (let i = 0; i < STUDIO_SLIDERS.length; i += 1) {
-    const key = STUDIO_SLIDERS[i];
-    const n = values[key] || 0;
-    if (n) parts.push(key + " " + formatNumber(n));
-  }
-  if (filter) parts.push("필터 " + filter);
-  return parts.length ? parts.join(" · ") : "조정 없음";
+  const rows = cardRows(values, filter);
+  if (!rows.length) return "조정 없음";
+  return rows.map(function (row) { return row.key + " " + row.value; }).join("\n");
 }
 
 function formatNumber(n) { return n > 0 ? "+" + n : String(n); }
@@ -492,6 +556,7 @@ async function exportJpeg() {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: "보정한 사진" });
+        bumpFamily(state.family);
         setMessage("공유 시트를 열었어요. 원본은 그대로이고, 새 사진으로 저장하면 돼요.");
         return;
       } catch (e) {
@@ -501,6 +566,7 @@ async function exportJpeg() {
         }
       }
     }
+    bumpFamily(state.family);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -528,6 +594,191 @@ function fallbackCopy(text) {
 }
 
 function setMessage(text) { messageEl.textContent = text; }
+
+function renderDiagnosis() {
+  diagnosisEl.innerHTML = "";
+  const labels = state.diag && state.diag.labels ? state.diag.labels : [];
+  for (let i = 0; i < labels.length; i += 1) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = labels[i];
+    diagnosisEl.appendChild(chip);
+  }
+}
+
+function renderCandidates() {
+  if (!state.diag || !state.preview) return;
+  const prefs = loadPrefs();
+  const generated = recommendCandidates(state.diag, prefs.counts);
+  const favorites = prefs.favorites.map(function (fav) {
+    return {
+      id: "fav:" + fav.id,
+      label: fav.name,
+      sub: "취향",
+      family: fav.family || "취향",
+      values: fav.values,
+      filter: fav.filter || "",
+      favorite: true,
+    };
+  });
+  state.candidates = [generated[0]].concat(favorites).concat(generated.slice(1));
+  const source = thumbSource();
+  candidatesEl.innerHTML = "";
+  for (let i = 0; i < state.candidates.length; i += 1) {
+    const cand = state.candidates[i];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cand" + (state.chip === cand.id ? " on" : "");
+    button.dataset.id = cand.id;
+    button.dataset.family = cand.family;
+    const shot = document.createElement("canvas");
+    paintThumb(source, cand, shot);
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = cand.label;
+    const sub = document.createElement("span");
+    sub.className = "sub";
+    sub.textContent = cand.sub;
+    button.appendChild(shot);
+    button.appendChild(name);
+    button.appendChild(sub);
+    button.addEventListener("click", function () { selectCandidate(cand); });
+    candidatesEl.appendChild(button);
+  }
+}
+
+function selectCandidate(cand) {
+  state.overrides = {};
+  state.base = Object.assign(blankValues(), cand.values);
+  state.filter = cand.filter || "";
+  state.chip = cand.id;
+  state.family = cand.family && cand.family !== "뉴트럴" && cand.family !== "취향" ? cand.family : "";
+  state.applied = { values: Object.assign(blankValues(), state.base), filter: state.filter };
+  state.strength = 100;
+  strengthEl.value = "100";
+  strengthOut.textContent = "100";
+  if (state.family) bumpFamily(state.family);
+  markChips();
+  if (state.diag) renderCandidates();
+  else markCandidate();
+  scheduleRender();
+}
+
+function markCandidate() {
+  const nodes = candidatesEl.querySelectorAll(".cand");
+  for (let i = 0; i < nodes.length; i += 1) nodes[i].classList.toggle("on", nodes[i].dataset.id === state.chip);
+}
+
+function clearCandidateMark() {
+  const nodes = candidatesEl.querySelectorAll(".cand");
+  for (let i = 0; i < nodes.length; i += 1) nodes[i].classList.remove("on");
+}
+
+let thumbEngine = null;
+let thumbBound = 0;
+
+function thumbSource() {
+  const size = fitSize(state.preview.width, state.preview.height, 168);
+  const canvas = scaleCanvas(state.preview, size.w, size.h);
+  state.thumbStamp = (state.thumbStamp || 0) + 1;
+  return canvas;
+}
+
+function paintThumb(source, cand, target) {
+  if (!thumbEngine) thumbEngine = createStudioEngine(document.createElement("canvas"));
+  if (thumbBound !== state.thumbStamp) {
+    thumbEngine.setSource(source);
+    thumbBound = state.thumbStamp;
+  }
+  thumbEngine.render(cand.values, { mono: (cand.filter || "").indexOf("모노") >= 0 });
+  thumbEngine.copyFrame(target);
+}
+
+function styleFamilyForLook(id) {
+  if (id.indexOf("필름") >= 0) return "필름";
+  if (id === "시네마틱") return "시네마틱";
+  if (id === "청량" || id === "바다 청량" || id === "파랑 하늘 강조") return "청량";
+  if (id === "노을 강조" || id === "골든아워" || id === "따뜻한 감성") return "노을";
+  if (id === "야경 네온") return "야경";
+  if (id === "인물 뽀사시") return "인물";
+  if (id === "음식 맛있게") return "음식";
+  return "";
+}
+
+function loadPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TASTE_KEY) || "");
+    if (!raw || typeof raw !== "object") return { counts: {}, favorites: [] };
+    return {
+      counts: raw.counts && typeof raw.counts === "object" ? raw.counts : {},
+      favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
+    };
+  } catch (e) {
+    return { counts: {}, favorites: [] };
+  }
+}
+
+function savePrefs(prefs) {
+  localStorage.setItem(TASTE_KEY, JSON.stringify({ counts: prefs.counts || {}, favorites: prefs.favorites || [] }));
+}
+
+function bumpFamily(family) {
+  if (!family || family === "뉴트럴" || family === "취향") return;
+  const prefs = loadPrefs();
+  prefs.counts[family] = (prefs.counts[family] || 0) + 1;
+  savePrefs(prefs);
+}
+
+function nextFavoriteName() {
+  const prefs = loadPrefs();
+  return "내 보정 " + (prefs.favorites.length + 1);
+}
+
+function saveFavorite(rawName) {
+  const name = (rawName || "").trim().slice(0, 16) || nextFavoriteName();
+  const prefs = loadPrefs();
+  prefs.favorites.unshift({
+    id: String(Date.now()),
+    name: name,
+    family: state.family || "취향",
+    values: effectiveValues(),
+    filter: state.filter || "",
+  });
+  prefs.favorites = prefs.favorites.slice(0, 8);
+  savePrefs(prefs);
+  if (state.family) bumpFamily(state.family);
+  renderCandidates();
+  setMessage("「" + name + "」을 후보 앞에 넣었어요.");
+}
+
+function saveCardImage() {
+  const rows = cardRows(effectiveValues(), state.filter);
+  const lines = rows.length ? rows.map(function (row) { return row.key + "  " + row.value; }) : ["조정 없음"];
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 130 + lines.length * 48 + 80;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#161616";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#f6f5f2";
+  ctx.font = "700 34px sans-serif";
+  ctx.fillText("사진앱 입력용 값", 40, 64);
+  ctx.font = "600 28px sans-serif";
+  for (let i = 0; i < lines.length; i += 1) ctx.fillText(lines[i], 40, 124 + i * 48);
+  ctx.fillStyle = "#bdbbb4";
+  ctx.font = "400 22px sans-serif";
+  ctx.fillText("사진앱 결과는 조금 다를 수 있어요.", 40, canvas.height - 36);
+  canvas.toBlob(function (blob) {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "photo-values.jpg";
+    link.click();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    setMessage("값 카드를 이미지로 저장했어요.");
+  }, "image/jpeg", 0.92);
+}
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
