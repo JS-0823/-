@@ -1,13 +1,19 @@
-const CACHE = "correction-recipe-v2";
+const CACHE = "correction-recipe-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./boot.js",
   "./manifest.json",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./studio/styles.css",
+  "./studio/presets.js",
+  "./studio/diagnose.js",
+  "./studio/engine.js",
+  "./studio/app.js",
 ];
 
 self.addEventListener("install", (event) => {
@@ -28,23 +34,20 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function networkFirst(req) {
+  return fetch(req).then((res) => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((cache) => cache.put(req, copy));
+    }
+    return res;
+  }).catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")));
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  const path = new URL(req.url).pathname;
-  if (path.endsWith("/studio") || path.indexOf("/studio/") !== -1) return;
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          if (res.ok && new URL(req.url).origin === self.location.origin) {
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match("./index.html"));
-    }),
-  );
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(networkFirst(req));
 });
