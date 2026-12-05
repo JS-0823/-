@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id), endpoint="https://photo-style-ai.sinjisub99.workers.dev", key="photo-ai-session-v1";
-const quality=document.createElement("select");quality.id="ai-quality";quality.setAttribute("aria-label","변환 품질");quality.add(new Option("고품질 · 9B (무료)","high"));quality.add(new Option("GPT 고품질","gpt"));quality.add(new Option("일반 · 4B","normal"));$("ai-style").after(quality);
+const quality=document.createElement("select");quality.id="ai-quality";quality.setAttribute("aria-label","변환 품질");quality.add(new Option("GPT 고품질","gpt"));$("ai-style").after(quality);
 let token="", source="", result="", busy=false;
 try{token=localStorage.getItem(key)||"";}catch{}
 const msg=t=>$("ai-status").textContent=t;
