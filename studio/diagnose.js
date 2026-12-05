@@ -161,14 +161,15 @@ function diagnosePixels(width, height, rgba) {
 
 function diagnosisLabels(d) {
   const labels = [];
+  if (d.scene && !["노을","인물"].includes(d.scene)) labels.push(d.scene);
   function add(flag, text) { if (flag && labels.length < 4) labels.push(text); }
   add(d.night, "야간");
   add(d.backlight, "역광");
-  add(d.sunset, "노을 하늘");
-  add(d.blueSky > 0.12 && !d.sunset, "푸른 하늘");
+  add(d.scene === "노을", "노을 하늘");
+  add(d.scene === "풍경" && d.blueSky > 0.12, "푸른 하늘");
   add(d.hiClip > 0.08, "하이라이트 날아감");
   add(d.shCrush > 0.12, "그림자 묻힘");
-  add(d.skin > 0.15, "인물");
+  add(d.scene === "인물", "인물");
   add(d.mean < 0.32 && !d.night, "노출 부족");
   add(d.mean > 0.72 && !d.backlight, "노출 과다");
   add(d.flat, "대비 낮음");
@@ -232,6 +233,7 @@ function recommendCandidates(diag, counts) {
   });
   styles.sort(function (a, b) {
     const byPref = (prefs[b.family] || 0) - (prefs[a.family] || 0);
+    if (diag.scene && a.score !== b.score) return b.score - a.score;
     if (byPref) return byPref;
     return b.score - a.score;
   });
@@ -241,10 +243,10 @@ function recommendCandidates(diag, counts) {
 function familyScores(d) {
   const scores = [];
   if (d.night) scores.push(["야경", 90]);
-  if (d.sunset) scores.push(["노을", 86]);
-  if (d.skin > 0.12) scores.push(["인물", 82]);
-  if (d.blueSky > 0.12 && !d.night && !d.sunset) scores.push(["청량", 76]);
-  if (!d.night && d.sat > 0.42 && d.skin < 0.2 && d.blueSky < 0.18 && d.rb > 0.02) scores.push(["음식", 64]);
+  if (d.scene === "노을") scores.push(["노을", 100]);
+  if (d.scene === "인물") scores.push(["인물", 100]);
+  if (["풍경","바다","식물"].includes(d.scene)) scores.push(["청량", 90]);
+  if (d.scene === "음식") scores.push(["음식", 110]);
   if (d.backlight || d.std > 0.2) scores.push(["시네마틱", d.backlight ? 72 : 52]);
   scores.push(["필름", 42]);
   scores.sort(function (a, b) { return b[1] - a[1]; });
@@ -369,4 +371,18 @@ function roundAdjust(values) {
 
 function clampNum(n, min, max) {
   return Math.max(min, Math.min(max, n));
+}
+
+let scenePipeline;
+async function recognizeLocalScene(canvas) {
+  if (!scenePipeline) scenePipeline = import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2").then(async m => {
+    m.env.allowLocalModels = false;
+    m.env.useBrowserCache = true;
+    return m.pipeline("zero-shot-image-classification","Xenova/clip-vit-base-patch32",{device:"wasm",dtype:"q8"});
+  }).catch(e=>{scenePipeline=null;throw e;});
+  const classify=await scenePipeline;
+  const labels={"a photograph of food or a meal on a dining table":"음식","a portrait photograph of a person or group of people":"인물","an outdoor landscape with mountains or countryside":"풍경","an ocean beach or seascape":"바다","a sunset sky over a landscape":"노을","a city or outdoor scene at night":"야경","a building or architecture":"건축물","a pet or animal":"동물","flowers or plants":"식물","an indoor room or interior":"실내","an unrelated object or other scene":"기타"};
+  const rows=await classify(canvas.toDataURL("image/jpeg",0.85),Object.keys(labels));
+  if (!rows[0] || rows[0].score<0.35 || rows[0].score-(rows[1]?.score||0)<0.10) return null;
+  return labels[rows[0].label]==="기타"?null:labels[rows[0].label];
 }
