@@ -1,0 +1,45 @@
+// Deploy separately to Cloudflare, not GitHub Pages.
+const ORIGIN="https://js-0823.github.io";
+const styles={
+ soft:"Transform the reference photo into a nostalgic hand-drawn Japanese animated film illustration, Studio Ghibli inspired aesthetic, soft watercolor textures, warm natural lighting, expressive details, beautiful pastel colors.",
+ classic:"Classic Japanese animated feature film, crisp clean ink outlines, rich saturated natural colors, cel shading, hand-painted detailed backgrounds, expressive faces, cinematic daylight, no washed-out watercolor.",
+ three:"Cinematic 3D animated feature, expressive sculpted characters, soft global illumination, detailed materials.",
+ watercolor:"Traditional watercolor painting, transparent washes, paper texture, delicate pigment blooms.",
+ pencil:"Graphite pencil drawing on white paper, detailed linework, crosshatching, monochrome.",
+ oil:"Traditional oil painting, rich pigments, visible brush strokes, layered canvas texture."
+};
+const enc=new TextEncoder();
+async function sign(value,secret){const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(value))),x=>x.toString(16).padStart(2,"0")).join("");}
+function equal(a,b){if(typeof a!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
+export default {async fetch(req,env){
+ const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
+ const json=(data,status=200)=>Response.json(data,{status,headers:cors});
+ if(req.headers.get("Origin")!==ORIGIN)return json({error:"허용되지 않은 출처"},403);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ if(req.method!=="POST")return json({error:"Not found"},404);
+ if(!env.APP_PASSWORD||!env.AI||!env.QUOTA)return json({error:"서버 설정 필요"},503);
+ const path=new URL(req.url).pathname;
+ try{
+ if(path==="/login"){
+ const body=await req.json();
+ if(!equal(body.password,env.APP_PASSWORD))return json({error:"비밀번호 오류"},401);
+ const expiry=String(Date.now()+30*86400000);
+ return json({token:expiry+"."+await sign(expiry,env.APP_PASSWORD)});
+ }
+ const [expiry,signature]=(req.headers.get("Authorization")||"").replace(/^Bearer /,"").split(".");
+ if(!expiry||!signature||!Number.isFinite(Number(expiry))||Number(expiry)<Date.now()||!equal(signature,await sign(expiry,env.APP_PASSWORD)))return json({error:"다시 인증하세요"},401);
+ if(path!=="/generate")return json({error:"Not found"},404);
+ const form=await req.formData(),file=form.get("image"),style=form.get("style"),w=Number(form.get("width")),h=Number(form.get("height"));
+ if(!(file instanceof File)||!file.size||file.size>5*1024*1024||!["image/jpeg","image/png","image/webp"].includes(file.type)||!Object.hasOwn(styles,style)||![w,h].every(n=>Number.isInteger(n)&&n>=256&&n<=768&&n%16===0))return json({error:"사진 또는 스타일 설정 오류"},400);
+ const day=new Date().toISOString().slice(0,10);
+ const reserved=await env.QUOTA.prepare("INSERT INTO daily_quota(day,used) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<5 RETURNING used").bind(day).first();
+ if(!reserved)return json({error:"가족 일일 생성 한도 5회 소진"},429);
+ const payload=new FormData();
+ payload.append("prompt",styles[style]+" Preserve original people, facial features, clothing, pose, composition and background.");
+ payload.append("input_image_0",file);payload.append("width",String(w));payload.append("height",String(h));
+ const p=new Response(payload);
+ const result=await env.AI.run("@cf/black-forest-labs/flux-2-klein-4b",{multipart:{body:p.body,contentType:p.headers.get("Content-Type")}});
+ if(!result.image)throw Error("missing image");
+ return json({image:result.image,remaining:5-reserved.used});
+ }catch(e){console.error(e.message);return json({error:"처리 실패. 서버 로그 확인"},500);}
+}};
