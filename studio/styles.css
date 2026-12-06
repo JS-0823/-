@@ -105,6 +105,75 @@
 #panel-studio .chip.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 #panel-studio .chip.on small { color: inherit; opacity: 0.75; }
 #panel-studio .diag .chip { min-height: 36px; pointer-events: none; background: #241f18; border-color: #4a3f2c; color: var(--accent); }
+#panel-studio .diag.rec-swap, #panel-studio .cand-row.rec-swap { animation: rec-in 280ms ease; }
+@keyframes rec-in { from { opacity: 0.4; } to { opacity: 1; } }
+#panel-studio .model-progress {
+  margin-top: 8px;
+  padding: 8px 10px 7px;
+  border: 1px solid #4a3f2c;
+  background: #241f18;
+  border-radius: 12px;
+}
+#panel-studio .model-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--accent);
+}
+#panel-studio .model-progress-pct {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--muted);
+}
+#panel-studio .model-progress-track {
+  margin-top: 6px;
+  height: 4px;
+  border-radius: 999px;
+  background: #3a3226;
+  overflow: hidden;
+}
+#panel-studio .model-progress-track span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+#panel-studio .model-progress.is-busy .model-progress-track span {
+  width: 36%;
+  animation: model-slide 1.1s ease-in-out infinite;
+}
+@keyframes model-slide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+#panel-studio .model-progress-note {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+#panel-studio .model-upgrade {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  border: 1px solid #4a3f2c;
+  background: transparent;
+  color: var(--accent);
+  border-radius: 999px;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
 #panel-studio .panel {
   background: var(--surface);
   border: 1px solid var(--line);

@@ -64,3 +64,14 @@ const distantPerson = { ...sunset, scenes: ["노을", "바다", "인물"], perso
 assert.ok(diagnosisLabels(distantPerson).includes("인물"));
 assert.ok(recommendCandidates(distantPerson).some(row => row.id === "sunRich"));
 assert.ok(!recommendCandidates(distantPerson).some(row => row.options.protectSkin));
+
+const { deferSceneWarmup } = context;
+assert.equal(deferSceneWarmup(undefined), false);
+assert.equal(deferSceneWarmup({ effectiveType: "4g", type: "wifi" }), false);
+assert.equal(deferSceneWarmup({ effectiveType: "4g" }), false);
+assert.equal(deferSceneWarmup({ saveData: true, type: "wifi" }), true);
+assert.equal(deferSceneWarmup({ effectiveType: "4g", type: "cellular" }), true);
+assert.equal(deferSceneWarmup({ effectiveType: "3g", type: "wifi" }), true);
+assert.equal(deferSceneWarmup({ effectiveType: "2g" }), true);
+assert.equal(deferSceneWarmup({ effectiveType: "slow-2g" }), true);
+console.log("warmup deferral passed");
