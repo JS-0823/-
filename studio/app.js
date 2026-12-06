@@ -17,6 +17,12 @@ const statusEl = document.getElementById("status");
 const holdHintEl = document.getElementById("holdhint");
 const diagnosisEl = document.getElementById("diagnosis");
 const candidatesEl = document.getElementById("candidates");
+const upgradeEl = document.getElementById("model-upgrade");
+const modelProgressEl = document.getElementById("model-progress");
+const modelProgressLabel = document.getElementById("model-progress-label");
+const modelProgressPct = document.getElementById("model-progress-pct");
+const modelProgressBar = document.getElementById("model-progress-bar");
+const modelProgressNote = document.getElementById("model-progress-note");
 const candActionsEl = document.getElementById("cand-actions");
 const favBtn = document.getElementById("fav");
 const prefResetBtn = document.getElementById("pref-reset");
@@ -58,6 +64,9 @@ const state = {
   diag: null,
   family: "",
   candidates: [],
+  lookTouched: false,
+  analyzing: false,
+  pendingUpgrade: null,
 };
 
 buildChips();
@@ -214,6 +223,7 @@ function draw() {
 }
 
 async function loadFile(file, version) {
+  const photoStarted = performance.now();
   setMessage("");
   statusEl.hidden = false;
   statusEl.textContent = "사진을 열고 있어요.";
@@ -229,12 +239,15 @@ async function loadFile(file, version) {
     state.filter = "";
     state.options = { adaptive: true };
     state.chip = "";
+    state.lookTouched = false;
+    state.pendingUpgrade = null;
     state.strength = 100;
     state.split = false;
     strengthEl.value = "100";
     strengthOut.textContent = "100";
     splitBtn.classList.remove("on");
     splitBtn.setAttribute("aria-pressed", "false");
+    if (upgradeEl) upgradeEl.hidden = true;
     reveal();
     origEl.width = preview.width;
     origEl.height = preview.height;
@@ -248,24 +261,41 @@ async function loadFile(file, version) {
     markChips();
     scheduleRender();
     statusEl.hidden = true;
+    const timing = {
+      recommendationsMs: Math.round(performance.now() - photoStarted),
+      modelMs: 0,
+      upgraded: "pending",
+    };
+    window.__photoTimings = window.__photoTimings || [];
+    window.__photoTimings.push(timing);
+    try { performance.mark("studio-recommendations"); } catch (e) { /* ignore */ }
     const currentDiag = state.diag;
     const isCurrent = () => state.diag === currentDiag;
-    setAnalysisNote("기기 내 AI 분석 중…");
+    state.analyzing = true;
+    if (sceneModelsReady()) showModelProgress({ phase: "analyze", firstDownload: false, percent: null, loaded: 0, total: 0 });
     Promise.resolve().then(() => recognizeLocalScene(preview)).then(result => {
-      if (!result || !isCurrent()) return;
-      currentDiag.scene = result.scene;
-      currentDiag.scenes = result.scenes;
-      currentDiag.personArea = result.personArea;
-      currentDiag.labels = diagnosisLabels(currentDiag);
-      renderDiagnosis();
-      if (result.partial) setAnalysisNote("장면 분석 적용 · 인물 감지 제한");
-      else if (!result.scene) setAnalysisNote("기본 보정 추천");
-      renderCandidates();
+      if (!isCurrent()) return;
+      state.analyzing = false;
+      timing.modelMs = Math.round(performance.now() - photoStarted);
+      hideModelProgress();
+      if (!result) return;
+      if (state.lookTouched) {
+        state.pendingUpgrade = result;
+        timing.upgraded = "held";
+        if (upgradeEl) upgradeEl.hidden = false;
+        return;
+      }
+      timing.upgraded = "applied";
+      applySceneUpgrade(currentDiag, result, false);
     }).catch(error => {
       if (!isCurrent()) return;
+      state.analyzing = false;
+      timing.modelMs = Math.round(performance.now() - photoStarted);
+      timing.upgraded = "fallback";
+      hideModelProgress();
       console.warn("Local scene analysis unavailable", error);
       renderDiagnosis();
-      setAnalysisNote("기본 분석 적용");
+      setAnalysisNote("기본 분석으로 추천했어요");
     });
     window.requestAnimationFrame(function () { placePreview(); });
   } catch (e) {
@@ -400,6 +430,7 @@ function restoreScroll(y) {
 }
 
 function selectChip(id) {
+  state.lookTouched = true;
   const y = window.scrollY || document.documentElement.scrollTop || 0;
   state.overrides = {};
   state.strength = 100;
@@ -676,10 +707,24 @@ function fallbackCopy(text) {
 function setMessage(text) { messageEl.textContent = text; }
 
 function setAnalysisNote(text) {
+  const prior = diagnosisEl.querySelector(".analysis-note");
+  if (prior) prior.remove();
+  if (!text) return;
   const note = document.createElement("span");
-  note.className = "chip";
+  note.className = "chip analysis-note";
   note.textContent = text;
   diagnosisEl.prepend(note);
+}
+
+function applySceneUpgrade(diag, result, holdLook) {
+  diag.scene = result.scene;
+  diag.scenes = result.scenes;
+  diag.personArea = result.personArea;
+  diag.labels = diagnosisLabels(diag);
+  renderDiagnosis();
+  if (result.partial) setAnalysisNote("장면 분석 적용 · 인물 감지 제한");
+  else if (!result.scene) setAnalysisNote("기본 보정 추천");
+  renderCandidates({ animate: true, keepId: holdLook ? state.chip : "" });
 }
 
 function renderDiagnosis() {
@@ -693,10 +738,20 @@ function renderDiagnosis() {
   }
 }
 
-function renderCandidates() {
+function renderCandidates(options) {
   if (!state.diag || !state.preview) return;
+  const keepId = options && options.keepId;
   const prefs = loadPrefs();
-  const generated = recommendCandidates(state.diag, prefs.counts);
+  const previous = state.candidates || [];
+  let generated = recommendCandidates(state.diag, prefs.counts);
+  if (keepId) {
+    const kept = previous.find(function (row) { return row.id === keepId && !row.favorite; });
+    if (kept) {
+      const index = generated.findIndex(function (row) { return row.id === keepId; });
+      if (index >= 0) generated[index] = kept;
+      else generated.splice(1, 0, kept);
+    }
+  }
   const favorites = prefs.favorites.map(function (fav) {
     return {
       id: "fav:" + fav.id,
@@ -733,9 +788,20 @@ function renderCandidates() {
     button.addEventListener("click", function () { selectCandidate(cand); });
     candidatesEl.appendChild(button);
   }
+  if (options && options.animate) pulseRecommendations();
+}
+
+function pulseRecommendations() {
+  const nodes = [diagnosisEl, candidatesEl];
+  for (let i = 0; i < nodes.length; i += 1) {
+    nodes[i].classList.remove("rec-swap");
+    void nodes[i].offsetWidth;
+    nodes[i].classList.add("rec-swap");
+  }
 }
 
 function selectCandidate(cand) {
+  state.lookTouched = true;
   const y = window.scrollY || document.documentElement.scrollTop || 0;
   state.overrides = {};
   state.base = Object.assign(blankValues(), cand.values);
@@ -871,6 +937,60 @@ function saveCardImage() {
     setMessage("값 카드를 이미지로 저장했어요.");
   }, "image/jpeg", 0.92);
 }
+
+function formatMB(bytes) {
+  const mb = (Number(bytes) || 0) / (1024 * 1024);
+  return (mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)) + "MB";
+}
+
+function showModelProgress(info) {
+  if (!modelProgressEl) return;
+  const phase = info.phase || "prepare";
+  const determinate = info.percent != null && info.percent < 100 && phase !== "analyze";
+  modelProgressEl.hidden = false;
+  modelProgressEl.dataset.phase = phase;
+  modelProgressEl.classList.toggle("is-busy", !determinate);
+  const labels = { download: "모델 받는 중", prepare: "모델 준비 중", analyze: "사진 분석 중" };
+  modelProgressLabel.textContent = labels[phase] || labels.prepare;
+  if (phase === "download" && info.total >= 1048576 && info.percent != null) {
+    modelProgressPct.textContent = info.percent + "% · " + formatMB(info.loaded) + "/" + formatMB(info.total);
+  } else if (determinate) {
+    modelProgressPct.textContent = info.percent + "%";
+  } else if (phase === "download" && info.loaded >= 1048576) {
+    modelProgressPct.textContent = formatMB(info.loaded);
+  } else {
+    modelProgressPct.textContent = "";
+  }
+  modelProgressBar.style.width = determinate ? info.percent + "%" : "";
+  if (modelProgressNote) modelProgressNote.hidden = !(phase === "download" && info.firstDownload);
+}
+
+function hideModelProgress() {
+  if (modelProgressEl) modelProgressEl.hidden = true;
+}
+
+if (upgradeEl) {
+  upgradeEl.addEventListener("click", function () {
+    if (!state.pendingUpgrade || !state.diag) return;
+    const result = state.pendingUpgrade;
+    state.pendingUpgrade = null;
+    upgradeEl.hidden = true;
+    applySceneUpgrade(state.diag, result, true);
+  });
+}
+
+setSceneMonitor({
+  progress: function (info) {
+    if (state.analyzing || !sceneModelsReady()) showModelProgress(info);
+  },
+  ready: function (info) {
+    try {
+      document.documentElement.dataset.modelCache = info.cached ? "hit" : "miss";
+      document.documentElement.dataset.modelBytes = String(info.bytes || 0);
+    } catch (e) { /* ignore */ }
+    if (!state.analyzing) hideModelProgress();
+  },
+});
 
 })();
 

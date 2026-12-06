@@ -36,6 +36,15 @@
         <p id="status" class="hint" hidden></p>
         <div id="diagnosis" class="chips diag" aria-label="사진 진단" hidden></div>
         <div id="candidates" class="cand-row" hidden></div>
+        <button type="button" id="model-upgrade" class="model-upgrade" hidden>더 정확한 추천 준비됨</button>
+        <div id="model-progress" class="model-progress" hidden role="status" aria-live="polite">
+          <div class="model-progress-row">
+            <span id="model-progress-label">모델 준비 중</span>
+            <span id="model-progress-pct"></span>
+          </div>
+          <div class="model-progress-track" aria-hidden="true"><span id="model-progress-bar"></span></div>
+          <p id="model-progress-note" class="model-progress-note" hidden>처음 한 번만 내려받아요</p>
+        </div>
         <div id="cand-actions" class="cand-actions" hidden>
           <button type="button" id="fav" class="btn">☆ 취향으로 저장</button>
           <button type="button" id="pref-reset" class="btn">취향 초기화</button>
