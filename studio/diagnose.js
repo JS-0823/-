@@ -425,7 +425,104 @@ function clampNum(n, min, max) {
 let sceneWorker;
 let currentSceneRequest;
 let sceneRequestId = 0;
+let sceneWarmupStarted = false;
+let sceneModelsAreReady = false;
+let sceneReadyInfo = null;
+let lastSceneProgress = null;
+let sceneMonitor = null;
 const SCENE_WAIT_MS = 120_000;
+
+function deferSceneWarmup(connection) {
+  if (!connection) return false;
+  if (connection.saveData) return true;
+  const effective = String(connection.effectiveType || "");
+  if (effective === "slow-2g" || effective === "2g" || effective === "3g") return true;
+  if (connection.type === "cellular") return true;
+  return false;
+}
+
+function setSceneMonitor(monitor) {
+  sceneMonitor = monitor;
+  if (lastSceneProgress && sceneMonitor) sceneMonitor.progress(lastSceneProgress);
+  if (sceneReadyInfo && sceneMonitor) sceneMonitor.ready(sceneReadyInfo);
+}
+
+function sceneModelsReady() {
+  return sceneModelsAreReady;
+}
+
+function requestPersistentStorage() {
+  const storage = typeof navigator === "undefined" ? null : navigator.storage;
+  if (!storage || typeof storage.persist !== "function") return Promise.resolve(false);
+  return storage.persist().then(granted => {
+    try { document.documentElement.dataset.storagePersist = granted ? "granted" : "denied"; } catch (e) { /* ignore */ }
+    return granted;
+  }).catch(() => false);
+}
+
+function deliverSceneMessage(data) {
+  if (!data || data.type === "progress") {
+    if (data) {
+      lastSceneProgress = data;
+      if (sceneMonitor) sceneMonitor.progress(data);
+    }
+    return;
+  }
+  if (data.type === "ready") {
+    sceneModelsAreReady = true;
+    sceneReadyInfo = data;
+    if (sceneMonitor) sceneMonitor.ready(data);
+    return;
+  }
+  if (data.type === "warmup-error") {
+    console.warn("Scene model warmup failed", data.error);
+    sceneWarmupStarted = false;
+    return;
+  }
+  if (data.id !== currentSceneRequest?.id) return;
+  const request = finishSceneRequest();
+  if (data.error) request.reject(new Error(data.error));
+  else request.resolve(data.result);
+}
+
+function ensureSceneWorker() {
+  if (sceneWorker) return sceneWorker;
+  sceneWorker = new Worker("./studio/scene-worker.mjs", { type: "module" });
+  sceneWorker.onmessage = ({ data }) => deliverSceneMessage(data);
+  sceneWorker.onerror = (event) => resetSceneWorker(new Error(event.message || "Local analysis worker failed"));
+  return sceneWorker;
+}
+
+function scheduleSceneWarmup() {
+  if (typeof window === "undefined" || typeof Worker === "undefined") return;
+  const kick = () => {
+    requestPersistentStorage();
+    if (deferSceneWarmup(navigator.connection)) return;
+    if (sceneWarmupStarted) return;
+    const start = () => {
+      if (sceneWarmupStarted || deferSceneWarmup(navigator.connection)) return;
+      sceneWarmupStarted = true;
+      ensureSceneWorker().postMessage({ type: "warmup" });
+    };
+    const ready = navigator.serviceWorker?.ready;
+    if (ready && typeof ready.then === "function") {
+      Promise.race([
+        ready,
+        new Promise(resolve => { window.setTimeout(resolve, 4000); }),
+      ]).then(start, start);
+    } else start();
+  };
+  const idle = () => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => kick(), { timeout: 2000 });
+    else window.setTimeout(kick, 700);
+  };
+  if (document.readyState === "complete") idle();
+  else window.addEventListener("load", idle, { once: true });
+  const connection = navigator.connection;
+  if (connection && typeof connection.addEventListener === "function") {
+    connection.addEventListener("change", () => { if (!deferSceneWarmup(connection)) idle(); });
+  }
+}
 
 function finishSceneRequest() {
   const request = currentSceneRequest;
@@ -437,20 +534,15 @@ function finishSceneRequest() {
 function resetSceneWorker(error) {
   sceneWorker?.terminate();
   sceneWorker = null;
+  sceneWarmupStarted = false;
+  sceneModelsAreReady = false;
+  sceneReadyInfo = null;
   finishSceneRequest()?.reject(error);
 }
 
 function recognizeLocalScene(canvas) {
-  if (!sceneWorker) {
-    sceneWorker = new Worker("./studio/scene-worker.mjs", { type: "module" });
-    sceneWorker.onmessage = ({ data }) => {
-      if (data.id !== currentSceneRequest?.id) return;
-      const request = finishSceneRequest();
-      if (data.error) request.reject(new Error(data.error));
-      else request.resolve(data.result);
-    };
-    sceneWorker.onerror = (event) => resetSceneWorker(new Error(event.message || "Local analysis worker failed"));
-  }
+  ensureSceneWorker();
+  requestPersistentStorage();
   finishSceneRequest()?.resolve(null);
   const scale = Math.min(1, 640 / Math.max(canvas.width, canvas.height));
   const frame = document.createElement("canvas");
@@ -470,3 +562,5 @@ function recognizeLocalScene(canvas) {
     }
   });
 }
+
+if (typeof window !== "undefined" && typeof document !== "undefined") scheduleSceneWarmup();

@@ -1,11 +1,21 @@
-# 사진 보정 앱 개발 인수인계 (V19, 2026-12-06)
+# 사진 보정 앱 개발 인수인계 (V20, 2026-12-06)
 
 ## 작업 시작 지침
 
 - [운영 사이트](https://js-0823.github.io/-/)는 GitHub Pages에서 `JS-0823/-`의 `main` 루트로 배포한다. 작업 전 최신 `main`과 Pages 배포를 확인하고 같은 브랜치를 동시에 수정하는 작업이 없는지 확인한다.
-- V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이번 개발 브랜치는 `feature/v19-local-photo-quality`다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
+- V19 복구 기준은 [backup/v19-before-fast-start](https://github.com/JS-0823/-/tree/backup/v19-before-fast-start)의 `4d6dddf2af57029ac64a4b7b5f0c964dfe65e6f1`이다. V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
 - 복구할 때 배포 병합을 되돌리는 별도 커밋으로 `main`을 갱신하고 Pages의 운영 응답을 확인한다. 캐시 확인은 `sw.js`의 버전 이름으로 한다. 즐겨찾기·레시피·생성 기록을 보존하려면 앱 삭제와 브라우저 데이터 초기화를 피한다.
 - 이 문서는 주요 결정과 코드 상태를 정리한다.
+
+## V20 첫 사진이 바로 보이기
+
+- 사진을 열면 규칙 기반 진단과 추천 4개(자연스럽게 + 3)를 모델이 끝나기 전에 그린다. 이 환경에서 파일 선택 후 첫 추천까지 346ms, 모델이 이미 준비된 다음 사진은 114ms였다. 모델 결과가 오면 태그와 추천 카드를 짧게 바꾸되, 사용자가 이미 고른 룩은 바꾸지 않는다. 그 경우에는 `더 정확한 추천 준비됨`만 보여 주고, 눌렀을 때 태그와 다른 추천을 갱신한다. 고른 카드와 적용 중인 보정 값은 그대로 둔다. 확인한 예: 자연스럽게를 먼저 누르면 태그는 `평범한 장면`으로 남고, 버튼을 누른 뒤에야 `음식`과 음식 추천으로 바뀌며 레시피 숫자는 유지됐다.
+- 모델 다운로드와 준비 상태는 진단 아래에 작은 금색 막대로 표시한다. 가중치 두 파일의 크기가 잡히면 `18% · 17MB/94MB`처럼 퍼센트와 용량을 함께 보여주고, 처음 받는 동안에만 `처음 한 번만 내려받아요`를 붙인다. 설정 파일만 끝난 상태를 100%로 세지 않는다. 390px 너비에서 막대는 358px였다.
+- 첫 화면이 한가해지면 워커가 Transformers.js와 두 모델을 미리 받는다. `navigator.connection.saveData`, `effectiveType`이 `slow-2g`/`2g`/`3g`, `type`이 `cellular`이면 미리받기를 미루고, 사진을 고르면 그때 받는다. 연결 정보가 없는 iPhone Safari는 미리받기를 한다. `navigator.storage.persist()`는 시작 때와 사진을 고를 때 호출한다. 이 헤드리스 Chrome에서는 거절됐다.
+- 모델 파일은 Transformers.js의 `transformers-cache`에, 런타임과 WASM은 서비스 워커 `photo-runtime-v20`에 둔다. 앱 캐시 이름은 `correction-recipe-v20-fast-start`다. 갱신 때 `transformers-cache`는 지우지 않는다. 같은 프로필의 두 번째 실행은 캐시 적중으로 준비까지 943ms였고, ONNX·WASM·런타임 주소로 새 네트워크 요청이 없었다. 첫 실행은 캐시 미스였고 준비까지 1992ms였다. 이 가상머신의 회선이 빨라서이며, V19에서 기록한 약 41초는 다른 네트워크의 첫 사진 기준이다. 느린 회선에서도 추천 4개는 다운로드가 끝나기 전에 남는다.
+- 더 작은 모델은 정확도가 유지될 때만 바꾸기로 하고, 바꾸지 않았다. 같은 Wikimedia 파생본 74장과 단일 스레드 CPU에서 V19 모델은 주 장면 72/74, 복합 태그 26/28, 인물 28/28, 오탐 0/44로 두 번 같았다. 공개된 V19 수치(73/74, 27/28)보다 주 장면·복합 태그가 각 1장 적고, 인물 검출은 같다. 3스레드는 주 장면이 67에서 71 사이로 흔들려 채택 기준으로 쓰지 않았다. CLIP q4는 71/74, 복합 22/28, 인물 26/28이고 중앙 추론이 243ms로 q8의 148ms보다 느렸다. CLIP이 인물을 가리킬 때만 YOLOS를 돌리는 조건은 인물 25/28, 복합 24/28이라 제외했다. MobileCLIP-S0 비전 파일은 11.8MB지만 Transformers.js 3.5.2에서 텍스트 타워가 ONNX 브로드캐스트 오류(17 대 77)로 실패해 프로토타입을 만들지 못했다. GitHub Pages는 COOP/COEP가 없어 `crossOriginIsolated`가 거짓이고 WASM은 한 스레드다. 격리된 환경에서만 스레드를 늘리도록 해 두었다. 이 Chrome에는 `navigator.gpu`가 있었으나 WebGPU로 74장을 다시 재지 않아 장치 기본값은 WASM으로 뒀다.
+- 저장소 키 `studio-taste-v1`, `iphone-photo-looks-v1`, `photo-ai-history/images`는 그대로다. V19 서비스 워커가 설치된 뒤 V20으로 갱신하면 앱이 자동으로 새로고침되고 `새 버전으로 업데이트됐어요`가 뜬다. 그 과정에서 즐겨찾기, 레시피, IndexedDB 기록은 남았고 캐시 이름은 `correction-recipe-v20-fast-start`가 됐다. GPT 변환 탭, `ai/app.js`, `cloudflare/`는 변경하지 않았다.
+- 기존 테스트 `node test/chips.js`, `node test/studio-diagnose.js`, `node test/scene-selection.mjs`, `node test/studio-render.js`를 통과했다. 재현용 벤치마크는 `PHOTO_THREADS=1 node test/scene-benchmark.mjs <사진 폴더>`다. `PHOTO_CLIP_DTYPE=q4`로 q4를 다시 잴 수 있다.
 
 ## 기존 앱과 사용자 요구
 - 다른 AI가 만든 검정/골드 PWA. 보정, 레시피, AI 변환 탭. 기존 주소/디자인/수동 보정/즐겨찾기 유지. 가족용 운영 우선.

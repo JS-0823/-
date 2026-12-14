@@ -16,10 +16,18 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
     return [name, Float32Array.from({ length: bytes.length / 2 }, (_, i) => vector.getInt16(i * 2, true) / 4096)];
   }));
 
+  function loadConfig(spec) {
+    const config = { ...spec };
+    if (options.device) config.device = options.device;
+    if (options.session_options) config.session_options = options.session_options;
+    if (typeof options.progress_callback === "function") config.progress_callback = options.progress_callback;
+    return config;
+  }
+
   function vision() {
     if (!visionLoad) {
       visionLoad = (async () => {
-        const config = { ...options, ...SCENE_MODEL_OPTIONS.clip };
+        const config = loadConfig({ ...SCENE_MODEL_OPTIONS.clip, ...options.clip });
         const processor = await AutoProcessor.from_pretrained(CLIP, config);
         const model = await CLIPVisionModelWithProjection.from_pretrained(CLIP, config);
         return { processor, model };
@@ -30,7 +38,7 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
 
   function detector() {
     if (!detectorLoad) {
-      detectorLoad = pipeline("object-detection", YOLOS, { ...options, ...SCENE_MODEL_OPTIONS.person })
+      detectorLoad = pipeline("object-detection", YOLOS, loadConfig({ ...SCENE_MODEL_OPTIONS.person, ...options.person }))
         .then(model => {
           // Bound the detector's attention matrix on panoramas and high-resolution photos.
           model.processor.image_processor.size = { shortest_edge: 320, longest_edge: 480 };
@@ -48,6 +56,9 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
   }
 
   async function describe(raw, superseded = () => false) {
+    // The person model downloads alongside the vision embedding. Skipping it
+    // changes who gets an 인물 tag, so it still runs for every photo.
+    const detectorPromise = detector();
     const padded = await letterbox(raw, RawImage);
     const full = await embed(padded);
     if (superseded()) return null;
@@ -62,7 +73,7 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
     let person = null;
     let partial = false;
     try {
-      const detect = await detector();
+      const detect = await detectorPromise;
       if (superseded()) return null;
       const rows = await detect(raw, { threshold: 0.60, percentage: true });
       if (superseded()) return null;
@@ -71,8 +82,14 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
       partial = true;
       console.warn("Local person detection unavailable", error);
     }
-    return { ...chooseScene(scores, person, partial), personArea: person?.area || 0, partial };
+    const result = { ...chooseScene(scores, person, partial), personArea: person?.area || 0, partial };
+    if (options.trace) result.trace = { scores, personFound: Boolean(person) };
+    return result;
   }
+
+  describe.prepare = function prepare() {
+    return Promise.all([vision(), detector()]).then(() => undefined);
+  };
 
   return describe;
 }
