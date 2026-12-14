@@ -75,3 +75,17 @@ assert.equal(deferSceneWarmup({ effectiveType: "3g", type: "wifi" }), true);
 assert.equal(deferSceneWarmup({ effectiveType: "2g" }), true);
 assert.equal(deferSceneWarmup({ effectiveType: "slow-2g" }), true);
 console.log("warmup deferral passed");
+
+{
+  const { deliverSceneMessage, setSceneMonitor } = context;
+  const seen = [];
+  setSceneMonitor({ progress: () => seen.push("progress"), ready: () => seen.push("ready"), failed: () => seen.push("failed") });
+  deliverSceneMessage({ type: "progress", phase: "download" });
+  deliverSceneMessage({ type: "warmup-error", error: "offline" });
+  assert.deepEqual(seen, ["progress", "failed"]);
+  // A monitor attached after the failure must not replay the stale download bar.
+  const late = [];
+  setSceneMonitor({ progress: () => late.push("progress"), ready: () => late.push("ready") });
+  assert.deepEqual(late, []);
+  console.log("warmup failure hides progress passed");
+}

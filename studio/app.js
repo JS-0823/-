@@ -990,6 +990,9 @@ setSceneMonitor({
     } catch (e) { /* ignore */ }
     if (!state.analyzing) hideModelProgress();
   },
+  failed: function () {
+    if (!state.analyzing) hideModelProgress();
+  },
 });
 
 })();
