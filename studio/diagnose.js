@@ -477,6 +477,9 @@ function deliverSceneMessage(data) {
   if (data.type === "warmup-error") {
     console.warn("Scene model warmup failed", data.error);
     sceneWarmupStarted = false;
+    // Offline or a blocked CDN: drop the stale "모델 받는 중" bar.
+    lastSceneProgress = null;
+    if (sceneMonitor && typeof sceneMonitor.failed === "function") sceneMonitor.failed(data.error);
     return;
   }
   if (data.id !== currentSceneRequest?.id) return;
