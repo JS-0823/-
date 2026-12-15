@@ -1,5 +1,5 @@
 // Run with Transformers.js 3.5.2 installed and the photo copies in a local directory.
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import * as hf from "@huggingface/transformers";
@@ -11,7 +11,14 @@ if (process.env.PHOTO_MODEL_DIR) {
   hf.env.localModelPath = process.env.PHOTO_MODEL_DIR;
   hf.env.allowRemoteModels = false;
 }
-const fixtures = JSON.parse(await readFile(new URL("./scene-fixtures.json", import.meta.url), "utf8"));
+const allFixtures = JSON.parse(await readFile(new URL("./scene-fixtures.json", import.meta.url), "utf8"));
+// Skip photos that could not be downloaded so a partial set still runs; the
+// summary reports how many were left out.
+const fixtures = [];
+const skipped = [];
+for (const photo of allFixtures) {
+  try { await access(join(photoDir, photo.id + ".jpg")); fixtures.push(photo); } catch { skipped.push(photo.id); }
+}
 const threads = Number(process.env.PHOTO_THREADS || 3);
 const analyze = createSceneAnalyzer(hf, {
   device: "cpu", session_options: { intraOpNumThreads: threads, interOpNumThreads: 1 }, trace: true,
@@ -74,6 +81,6 @@ for (const photo of fixtures) {
 
 const warm = milliseconds.slice(1).sort((a, b) => a - b);
 console.log(JSON.stringify({
-  photos: fixtures.length, combinationCount, dtype: process.env.PHOTO_CLIP_DTYPE || "q8", v18, v19, gated,
+  photos: fixtures.length, skipped, combinationCount, dtype: process.env.PHOTO_CLIP_DTYPE || "q8", v18, v19, gated,
   milliseconds: { initial: milliseconds[0], median: warm[Math.floor(warm.length / 2)], p95: warm[Math.ceil(warm.length * 0.95) - 1] },
 }, null, 2));
