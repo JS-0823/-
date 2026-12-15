@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chooseScene, measureSharpness, softOtherDiscount } from "../studio/scene-model.mjs";
+import { chooseScene, measureDarkness, measureSharpness, softOtherDiscount } from "../studio/scene-model.mjs";
 
 const scores = {
   음식: 0.18, 인물: 0.18, 풍경: 0.19, 바다: 0.19, 노을: 0.18, 야경: 0.17, 건축물: 0.18,
@@ -35,4 +35,13 @@ const flat = { data: new Uint8ClampedArray(8 * 8 * 3).fill(128), width: 8, heigh
 assert.equal(measureSharpness(flat), 0);
 const stripes = { ...flat, data: flat.data.map((_, i) => (Math.floor(i / 3) % 2 ? 255 : 0)) };
 assert.ok(measureSharpness(stripes) > 100);
+
+// Dark frames: 야경 wins only when it is already within 0.010 of the top.
+const garden = { ...scores, 식물: 0.262, 야경: 0.257 };
+assert.deepEqual(chooseScene(garden, null, false, { dark: 0.3 }), { scene: "식물", scenes: ["식물"] });
+assert.equal(chooseScene(garden, null, false, { dark: 0.7 }).scene, "야경");
+assert.equal(chooseScene({ ...scores, 노을: 0.27, 야경: 0.25 }, null, false, { dark: 0.8 }).scene, "노을");
+assert.equal(chooseScene({ ...scores, 인물: 0.27, 야경: 0.265 }, { area: 0.2 }, false, { dark: 0.8 }).scene, "인물");
+const padded = { data: new Uint8ClampedArray([123, 117, 104, 10, 10, 10, 200, 200, 200, 20, 20, 20]), channels: 3 };
+assert.equal(measureDarkness(padded), 2 / 3);
 console.log("scene selection passed");
