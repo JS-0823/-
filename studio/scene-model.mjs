@@ -61,6 +61,7 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
     const detectorPromise = detector();
     const padded = await letterbox(raw, RawImage);
     const sharpness = measureSharpness(padded);
+    const dark = measureDarkness(padded);
     const full = await embed(padded);
     if (superseded()) return null;
     const aspect = Math.min(raw.width, raw.height) / Math.max(raw.width, raw.height);
@@ -83,9 +84,9 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
       partial = true;
       console.warn("Local person detection unavailable", error);
     }
-    const result = { ...chooseScene(scores, person, partial, { sharpness }), personArea: person?.area || 0, partial };
+    const result = { ...chooseScene(scores, person, partial, { sharpness, dark }), personArea: person?.area || 0, partial };
     result.sharpness = sharpness;
-    if (options.trace) result.trace = { scores, personFound: Boolean(person), sharpness };
+    if (options.trace) result.trace = { scores, personFound: Boolean(person), sharpness, dark };
     return result;
   }
 
@@ -133,6 +134,20 @@ export function measureSharpness(image) {
     }
   }
   return counted ? total / counted : 0;
+}
+
+// Share of photo pixels darker than luma 50 in the letterboxed frame. The
+// grey padding (123, 117, 104) is not counted.
+export function measureDarkness(image) {
+  const { data, channels } = image;
+  let dark = 0;
+  let counted = 0;
+  for (let p = 0; p < data.length; p += channels) {
+    if (data[p] === 123 && data[p + 1] === 117 && data[p + 2] === 104) continue;
+    counted++;
+    if (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2] < 50) dark++;
+  }
+  return counted ? dark / counted : 0;
 }
 
 function normalized(vector) {
@@ -195,6 +210,7 @@ const RELATED = {
 // Defocus and hand shake pull CLIP toward the "plain wall or abstract
 // texture" description of 기타. On soft photos that pull is discounted so the
 // subject that is still recognisable wins; sharp photos are unchanged.
+export const DARK_NIGHT = { dark: 0.62, gap: 0.010, min: 0.215 };
 export const SOFT_FOCUS = { sharp: 12, soft: 5, discount: 0.025 };
 
 export function softOtherDiscount(sharpness, tuning = SOFT_FOCUS) {
@@ -221,6 +237,12 @@ export function chooseScene(rawScores, person, partial = false, context = {}) {
       scores.음식 >= scores.실내 - 0.010) scene = "음식";
   if (scene === "건축물" && scores.야경 >= 0.235 &&
       scores.야경 >= scores.건축물 - 0.010) scene = "야경";
+  // Mostly dark frames: blurred city lights or a lit garden at night score
+  // close to 야경 but lose to 기타 or 식물. Darkness alone decides nothing;
+  // 야경 must already be near the top.
+  const night = context.nightTuning || DARK_NIGHT;
+  if (scene !== "야경" && scene !== "인물" && context.dark >= night.dark &&
+      scores.야경 >= night.min && scores.야경 >= score - night.gap) scene = "야경";
   const scenes = scene ? [scene] : [];
   if (person && scene !== "인물") scenes.push("인물");
   for (const [label, gap, min] of RELATED[scene] || []) {
