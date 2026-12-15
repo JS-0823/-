@@ -1,11 +1,19 @@
-# 사진 보정 앱 개발 인수인계 (V20, 2026-12-06)
+# 사진 보정 앱 개발 인수인계 (V21, 2026-12-15)
 
 ## 작업 시작 지침
 
 - [운영 사이트](https://js-0823.github.io/-/)는 GitHub Pages에서 `JS-0823/-`의 `main` 루트로 배포한다. 작업 전 최신 `main`과 Pages 배포를 확인하고 같은 브랜치를 동시에 수정하는 작업이 없는지 확인한다.
-- V19 복구 기준은 [backup/v19-before-fast-start](https://github.com/JS-0823/-/tree/backup/v19-before-fast-start)의 `4d6dddf2af57029ac64a4b7b5f0c964dfe65e6f1`이다. V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
+- V20.1 복구 기준은 [backup/v20-1-before-recognition](https://github.com/JS-0823/-/tree/backup/v20-1-before-recognition)의 `1ea7bdc6efc8be335ec82ef2ef64c00a0f5b6457`이다. V19 복구 기준은 [backup/v19-before-fast-start](https://github.com/JS-0823/-/tree/backup/v19-before-fast-start)의 `4d6dddf2af57029ac64a4b7b5f0c964dfe65e6f1`이다. V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
 - 복구할 때 배포 병합을 되돌리는 별도 커밋으로 `main`을 갱신하고 Pages의 운영 응답을 확인한다. 캐시 확인은 `sw.js`의 버전 이름으로 한다. 즐겨찾기·레시피·생성 기록을 보존하려면 앱 삭제와 브라우저 데이터 초기화를 피한다.
 - 이 문서는 주요 결정과 코드 상태를 정리한다.
+
+## V21 흐린 사진 인식
+
+- 어려운 사진 표본을 따로 만들었다. `test/scene-hard-fixtures.json`은 Wikimedia Commons 사진 38장(먼 인물 14, 사람 없는 풍경 10, 야경·흐린 밤 7, 특이한 구도 7)의 출처·저자·라이선스·판정 기준이다. `python3 test/make-stress-variants.py <fixtures.json> <사진 폴더>`가 원본마다 초점 흐림(`~blur`), 14도 기울기(`~tilt`), 야경에는 손떨림(`~shake`)과 어둡고 노이즈 낀 사본(`~dim`)을 만든다. `node test/scene-hard-benchmark.mjs <fixtures.json> <사진 폴더>`가 변형별·묶음별 점수를 낸다. 이미지는 저장소에 넣지 않았다. 기존 74장 중 3장은 Wikimedia 요청 제한으로 받지 못해 71장으로 쟀고, `scene-benchmark.mjs`는 없는 사진을 건너뛰고 `skipped`로 알려 준다.
+- 기준선에서 가장 큰 약점은 흐림이었다. 기존 71장의 흐린 사본은 주 장면 57/71, 어려운 38장의 흐린 사본은 16/37이었다. 거의 모두 장면이 비어(`null`) 기본 추천으로 떨어졌고, 원인은 흐림이 CLIP을 `기타`의 "plain wall or abstract texture" 설명 쪽으로 끌어당기는 것이었다. 맞는 장면은 대부분 2위였다(차이 0.001~0.023).
+- 그래서 224px 분석 프레임의 선명도(라플라시안 절댓값 평균, 여백 제외)를 재서 흐린 사진일수록 `기타` 점수만 최대 0.025 깎는다. 선명도 12 이상은 그대로, 5 이하에서 전부 적용한다(`SOFT_FOCUS`). 원본 사진의 선명도 중앙값은 34, 흐린 사본은 6이었다. 값은 저장한 점수로 다시 판정해 고른 넓은 안정 구간의 가운데다. 추가 모델 추론은 없다.
+- 결과: 흐린 사본 주 장면 기존 71장 57→65, 어려운 38장 16→31. 원본 결과는 그대로다(주 장면 70/71, 복합 25/27, 인물 26/26, 오탐 0/43). 기울기·손떨림·어두운 사본도 변화 없음. 흐린 사진 속 인물 검출(기존 17/26, 어려운 8/14)과 흐린 야경 원본 2장(빛 번짐 사진은 장면 없음, 정원 야경은 식물)은 아직 남은 과제다. 실제 Chrome 390px에서 흐린 해변 사본이 `바다`와 바다 추천으로 바뀌는 것을 확인했다.
+- 앱 캐시는 `correction-recipe-v21-soft-focus`다. 저장소 키와 GPT 변환·Cloudflare 파일은 바꾸지 않았다.
 
 ## V20 첫 사진이 바로 보이기
 

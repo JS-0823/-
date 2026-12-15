@@ -60,6 +60,7 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
     // changes who gets an 인물 tag, so it still runs for every photo.
     const detectorPromise = detector();
     const padded = await letterbox(raw, RawImage);
+    const sharpness = measureSharpness(padded);
     const full = await embed(padded);
     if (superseded()) return null;
     const aspect = Math.min(raw.width, raw.height) / Math.max(raw.width, raw.height);
@@ -82,8 +83,9 @@ export function createSceneAnalyzer({ AutoProcessor, CLIPVisionModelWithProjecti
       partial = true;
       console.warn("Local person detection unavailable", error);
     }
-    const result = { ...chooseScene(scores, person, partial), personArea: person?.area || 0, partial };
-    if (options.trace) result.trace = { scores, personFound: Boolean(person) };
+    const result = { ...chooseScene(scores, person, partial, { sharpness }), personArea: person?.area || 0, partial };
+    result.sharpness = sharpness;
+    if (options.trace) result.trace = { scores, personFound: Boolean(person), sharpness };
     return result;
   }
 
@@ -109,6 +111,28 @@ async function letterbox(raw, RawImage) {
     pixels.set(resized.data.subarray(row * width * 3, (row + 1) * width * 3), ((row + y) * edge + x) * 3);
   }
   return new RawImage(pixels, edge, edge, 3);
+}
+
+// Mean absolute Laplacian of the 224px letterboxed frame, on a 0-255 scale.
+// The flat padding contributes zero, so only photo pixels are counted.
+export function measureSharpness(image) {
+  const { data, width, height, channels } = image;
+  const luma = new Float32Array(width * height);
+  for (let i = 0, p = 0; i < luma.length; i++, p += channels) {
+    luma[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  }
+  let total = 0;
+  let counted = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      const value = Math.abs(4 * luma[i] - luma[i - 1] - luma[i + 1] - luma[i - width] - luma[i + width]);
+      if (value === 0 && luma[i] === luma[i - 1] && luma[i] === luma[i - width]) continue;
+      total += value;
+      counted++;
+    }
+  }
+  return counted ? total / counted : 0;
 }
 
 function normalized(vector) {
@@ -168,7 +192,20 @@ const RELATED = {
   여행: [["건축물", 0.064, 0.218], ["풍경", 0.027, 0.227]],
 };
 
-export function chooseScene(scores, person, partial = false) {
+// Defocus and hand shake pull CLIP toward the "plain wall or abstract
+// texture" description of 기타. On soft photos that pull is discounted so the
+// subject that is still recognisable wins; sharp photos are unchanged.
+export const SOFT_FOCUS = { sharp: 12, soft: 5, discount: 0.025 };
+
+export function softOtherDiscount(sharpness, tuning = SOFT_FOCUS) {
+  if (!(sharpness > 0)) return 0;
+  const softness = (tuning.sharp - sharpness) / (tuning.sharp - tuning.soft);
+  return Math.max(0, Math.min(1, softness)) * tuning.discount;
+}
+
+export function chooseScene(rawScores, person, partial = false, context = {}) {
+  const discount = softOtherDiscount(context.sharpness, context.tuning);
+  const scores = discount ? { ...rawScores, 기타: rawScores.기타 - discount } : rawScores;
   const ranked = Object.entries(scores).filter(([key]) => key !== "personCrop" && key !== "backgroundCrop")
     .sort((a, b) => b[1] - a[1]);
   const [first, score] = ranked[0];

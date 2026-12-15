@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v20-1-fast-start";
+const CACHE = "correction-recipe-v21-soft-focus";
 const RUNTIME_CACHE = "photo-runtime-v20";
 const RUNTIME_ROOT = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2";
 const ASSETS = [
