@@ -32,6 +32,12 @@
   z-index: 25;
   margin: 0 -16px;
   padding: 8px 16px 6px;
+  /* The stage below shrinks while scrolling. This margin gives the same
+     height back so the page length and the content position never change.
+     Without it the page got shorter mid-scroll, the browser pulled the
+     scroll position back, the preview grew again and the screen shook. */
+  margin-bottom: calc(15vh * var(--preview-t, 0));
+  margin-bottom: calc(15svh * var(--preview-t, 0));
   background: #0b0b0d;
 }
 #panel-studio .stage {
@@ -39,7 +45,6 @@
   width: 100%;
   height: calc(45vh - 15vh * var(--preview-t, 0));
   height: calc(45svh - 15svh * var(--preview-t, 0));
-  height: calc(45dvh - 15dvh * var(--preview-t, 0));
   margin-top: 0;
   border-radius: 18px;
   overflow: hidden;

@@ -1,11 +1,17 @@
-# 사진 보정 앱 개발 인수인계 (V22, 2026-12-15)
+# 사진 보정 앱 개발 인수인계 (V22.1, 2026-12-16)
 
 ## 작업 시작 지침
 
 - [운영 사이트](https://js-0823.github.io/-/)는 GitHub Pages에서 `JS-0823/-`의 `main` 루트로 배포한다. 작업 전 최신 `main`과 Pages 배포를 확인하고 같은 브랜치를 동시에 수정하는 작업이 없는지 확인한다.
-- V20.1 복구 기준은 [backup/v20-1-before-recognition](https://github.com/JS-0823/-/tree/backup/v20-1-before-recognition)의 `1ea7bdc6efc8be335ec82ef2ef64c00a0f5b6457`이다. V19 복구 기준은 [backup/v19-before-fast-start](https://github.com/JS-0823/-/tree/backup/v19-before-fast-start)의 `4d6dddf2af57029ac64a4b7b5f0c964dfe65e6f1`이다. V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
+- V22 복구 기준은 `backup/v22-before-scroll-fix`이다. V20.1 복구 기준은 [backup/v20-1-before-recognition](https://github.com/JS-0823/-/tree/backup/v20-1-before-recognition)의 `1ea7bdc6efc8be335ec82ef2ef64c00a0f5b6457`이다. V19 복구 기준은 [backup/v19-before-fast-start](https://github.com/JS-0823/-/tree/backup/v19-before-fast-start)의 `4d6dddf2af57029ac64a4b7b5f0c964dfe65e6f1`이다. V18 복구 기준은 [backup/v18-before-local-quality](https://github.com/JS-0823/-/tree/backup/v18-before-local-quality)의 `8205ca24ea0610821fb3373626bb41ea69effab1`이다. 이전 복구 브랜치로 `backup/v17-before-quality`, `backup/pre-ai-style`도 남아 있다.
 - 복구할 때 배포 병합을 되돌리는 별도 커밋으로 `main`을 갱신하고 Pages의 운영 응답을 확인한다. 캐시 확인은 `sw.js`의 버전 이름으로 한다. 즐겨찾기·레시피·생성 기록을 보존하려면 앱 삭제와 브라우저 데이터 초기화를 피한다.
 - 이 문서는 주요 결정과 코드 상태를 정리한다.
+
+## V22.1 스크롤 떨림 수정
+
+- 사용자가 iPhone에서 스크롤하면 미리보기와 화면이 위아래로 떨린다고 녹화로 알려 줬다. 원인은 상단 고정 미리보기(`.preview-pin`)가 스크롤 0~140px 동안 높이를 15svh 줄이면서 문서 길이도 같이 줄어든 것이다. 페이지 아래쪽에서 문서가 짧아지면 브라우저가 스크롤 위치를 되돌렸고, 그러면 미리보기가 다시 커지는 일이 반복됐다. 또 `dvh`는 Safari 주소창이 접힐 때 값이 바뀌어 높이를 한 번 더 흔들었다.
+- 미리보기가 줄어든 만큼 `.preview-pin`에 `margin-bottom: 15svh × t`를 더해 문서 길이와 아래 내용의 위치가 바뀌지 않게 했다. 높이는 `dvh`를 빼고 `svh`(없으면 `vh`)만 쓴다. 390×844 Chrome 모바일 에뮬레이션에서 12px씩 60번 스크롤했을 때, 수정 전에는 스크롤 위치가 6번 거꾸로 움직였고 문서 높이가 125px 변했다. 수정 후에는 되돌림 0번, 높이 변화 0이었다. 실제 iPhone 확인은 아직이다.
+- 복구 기준 `backup/v22-before-scroll-fix`, 앱 캐시 `correction-recipe-v22-1-scroll-fix`.
 
 ## V22 어두운 야경과 흐린 사진 속 인물
 
