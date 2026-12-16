@@ -1,4 +1,4 @@
-const CACHE = "correction-recipe-v22-dark-night";
+const CACHE = "correction-recipe-v22-1-scroll-fix";
 const RUNTIME_CACHE = "photo-runtime-v20";
 const RUNTIME_ROOT = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2";
 const ASSETS = [
